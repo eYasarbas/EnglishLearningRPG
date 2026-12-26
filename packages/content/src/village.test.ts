@@ -49,12 +49,12 @@ describe("The village", () => {
     [0, "I'm not hungry"], [0, "Can I have water?"], [0, "Do you have a room?", "No, it's too expensive"], [1, "Soup please", "More soup please"],
   ])("the inn takes %i coins: %s %s", (coins, ...texts) => expect(play("ch1.the_inn", [], texts).state.money).toBe(10 - coins));
 
-  it("ends a talk when the bell rings, after the last answer", () => {
+  it("ends a talk after the last answer", () => {
     const { ended, said } = play("ch1.the_well", [], [
       "Why did you stop singing?", "Who is that man?", "Where am I?", "What is your name?", "Can I help you with the buckets?",
     ]);
     expect(ended).toBe("talked");
-    expect(said).toMatch(/back door.*bell/);
+    expect(said).toMatch(/back door.*better to go/);
   });
 
   it("offers each place once and then goes on", () => {
@@ -78,10 +78,10 @@ describe("The village", () => {
 });
 
 describe("what the player learned", () => {
-  it.each([["rumour", "People stop singing when you come"], ["weakness", "I know that you pay double when you are afraid"]])(
-    "%s raises the price", (known, text) => {
+  it.each<[string, string, number]>([["rumour", "People stop singing when you come", 4], ["weakness", "I know that you pay double when you are afraid", 6]])(
+    "%s raises the price", (known, text, price) => {
       const { state } = play("ch1.the_deal", [`knows_${known}`], [text]);
-      expect(state.scene?.vars.offer).toBe(4);
+      expect(state.scene?.vars.offer).toBe(price);
       expect(state.flags[`used_${known}`]).toBe(true);
       expect(play("ch1.the_deal", [], [text]).state.flags[`used_${known}`]).toBeUndefined();
     });

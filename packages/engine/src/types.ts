@@ -49,6 +49,8 @@ export type Condition =
   | { flag: string; is?: boolean }
   | { fact: string }
   | { var: string; min: number }
+  /** At least this many coins in the purse. */
+  | { money: number }
   | { not: Condition }
   | { done: string }
   /** The scene ended with this outcome. */
@@ -71,6 +73,8 @@ export interface Reply {
   says: AuthoredBeats[];
   /** Said at the end of the last beat to get an answer. Left out when the player has already given one. */
   question?: string;
+  /** Who speaks in it besides the cast of the scene. */
+  cast?: string[];
 }
 
 export interface Reaction extends Reply {
@@ -96,8 +100,8 @@ export interface Topic {
   replyTo?: string;
   /** The topic does not fit when this is found too. */
   unless?: RegExp;
-  /** "leverage" makes the topic count as a reason in a negotiation. */
-  replies: (Reply & { leverage?: true })[];
+  /** "leverage" makes the topic count as a reason in a negotiation. "all" gets the highest price at once. */
+  replies: (Reply & { leverage?: true | "all" })[];
 }
 
 export interface Opening {
@@ -121,6 +125,8 @@ interface CardBase {
   cast: string[];
   /** The player's aim, shown to the interpreter. No secrets. */
   situation: string;
+  /** Prices that hold in this scene. A model may name no other. */
+  prices?: number[];
   openings: Opening[];
   deflect: string[];
   /** Applied when the scene ends, by outcome. */
@@ -227,6 +233,13 @@ export interface Phrase {
   english: string;
 }
 
+/** Another natural way to say something. */
+export interface Saying {
+  english: string;
+  /** Matched against what the player said, in lowercase and without contractions. It must mean the same. */
+  like: RegExp;
+}
+
 /** One way the chapter can end. */
 export interface Ending {
   id: string;
@@ -254,7 +267,7 @@ export interface World {
   /** Tells the player at once that the story will remember something. */
   marks: { flag: string; textTr: string }[];
   /** A natural way to say it, by card and then by topic id or "@intent". */
-  sayings: Record<string, Record<string, string>>;
+  sayings: Record<string, Record<string, Saying>>;
   /** Expressions that mean something else than their words. Lowercase, without the last punctuation mark. */
   expressions: Record<string, string>;
   /** Word forms worth learning and their Turkish meaning. They are marked in the text. */
@@ -270,4 +283,5 @@ export interface Resolution {
   events: GameEvent[];
   fallback: AuthoredBeats;
   ended: string | null;
+  cast?: string[];
 }

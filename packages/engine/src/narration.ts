@@ -9,6 +9,8 @@ export interface NarrationContext {
   recentLines: string[];
   playerText: string | null;
   previousProblem?: string | null;
+  /** Speakers besides the cast of the scene. */
+  cast?: string[];
 }
 
 /** The only place that decides which game knowledge leaves the phone. */
@@ -23,7 +25,7 @@ export function buildNarrateRequest(
     level: ctx.level,
     location: location ? `${location.name}: ${location.description}` : state.locationId,
     timeOfDay: state.slot,
-    castIds: card.cast,
+    castIds: [...card.cast, ...(ctx.cast ?? [])],
     outcome: ctx.outcome,
     deflect: card.deflect,
     knownFacts: world.facts.filter((f) => playerKnows.has(f.id)).map((f) => f.statement).slice(-12),
@@ -59,15 +61,16 @@ function leaks(text: string, word: string, playerText: string): boolean {
 /** Returns why a generated scene cannot be used, or null when it is fine. */
 export function findNarrationProblem(
   world: World, state: GameState, card: SceneCard, outcome: string,
-  playerText: string | null, level: CefrLevel, response: NarrateResponse,
+  playerText: string | null, level: CefrLevel, response: NarrateResponse, extraCast: string[] = [],
 ): string | null {
   const { beats } = response;
+  const cast = [...card.cast, ...extraCast];
   if (beats.length === 0) return "The scene has no beats.";
   if (beats.length > MAX_BEATS) return `Use at most ${MAX_BEATS} beats.`;
   for (const beat of beats) {
     if (!beat.text.trim()) return "A beat has no text.";
-    if (beat.kind === "line" && !card.cast.includes(beat.characterId ?? "")) {
-      return `Only these characters may speak: ${card.cast.join(", ")}.`;
+    if (beat.kind === "line" && !cast.includes(beat.characterId ?? "")) {
+      return `Only these characters may speak: ${cast.join(", ")}.`;
     }
   }
   const text = beats.map((b) => b.text).join(" ");
@@ -82,13 +85,14 @@ export function findNarrationProblem(
       return "The scene hints at something the player must not know yet. Stay with the given outcome.";
     }
   }
-  if (card.interaction === "negotiation") {
+  // Wherever a price is named it comes from the rules, not from the model.
+  if (card.interaction === "negotiation" || card.prices) {
     const decided = coinAmounts(outcome);
-    const allowed = new Set([...decided, ...coinAmounts(playerText ?? "")]);
+    const allowed = new Set([...decided, ...(card.prices ?? []), ...coinAmounts(playerText ?? "")]);
     const prices = coinAmounts(text);
     // The player's number may be repeated, but the last word on the price is the outcome's.
     const last = prices.at(-1);
-    const wrong = [...prices, ...coinAmounts(response.hintStarters.join(". "))].find((n) => !allowed.has(n)) ?? (last !== undefined && !decided.includes(last) ? last : undefined);
+    const wrong = [...prices, ...coinAmounts(response.hintStarters.join(". "))].find((n) => !allowed.has(n)) ?? (card.interaction === "negotiation" && last !== undefined && !decided.includes(last) ? last : undefined);
     if (wrong !== undefined) return `The price ${wrong} is not in the outcome. Use only the given numbers.`;
   }
   return null;

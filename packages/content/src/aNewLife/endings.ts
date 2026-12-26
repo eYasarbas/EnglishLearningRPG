@@ -20,7 +20,7 @@ export const ENDINGS: Ending[] = [
     id: "road", when: ended("road"), titleTr: "Çan susmuyor",
     textTr: "Perrin'in elini tutup ormana koştun. Artık bütün köy peşinizde.",
     nextTr: "Yolu bir çocuk biliyor, sen bilmiyorsun. Peki seni neden bu kadar iyi tanıyor?",
-    hintTr: "Kimseye güvenmeden kaç.",
+    hintTr: "Ormana koş.",
   },
   {
     id: "guards_yes", when: ended("guards_yes"), titleTr: "Kâğıt konuştu",
@@ -31,7 +31,7 @@ export const ENDINGS: Ending[] = [
   {
     id: "guards_no", when: ended("guards_no"), titleTr: "Yanlış tarafta",
     textTr: "Kanıtın yoktu, İngilizcen vardı. Seni kilitlediler, araba da Perrin'le birlikte gitti.",
-    nextTr: "Cebinde kuşun iki yarısı var. Yan hücreden biri adını söylüyor. Senin bile bilmediğin adını.",
+    nextTr: "Cebinde kuşun iki yarısı var. Yan hücreden biri sana adınla sesleniyor. Senin bile bilmediğin adınla.",
     hintTr: "Elinde kanıt yokken muhafızlara güven.",
   },
   {
@@ -50,7 +50,7 @@ export const ENDINGS: Ending[] = [
 
 export const MARKS: World["marks"] = [
   { flag: "asked_about_sack", textTr: "Tüccar o çuvalı fark ettiğini biliyor." },
-  { flag: "was_rude", textTr: "Kaba davrandın. Bu unutulmaz." },
+  { flag: "was_rude", textTr: "Kaba davrandın. Köyde haber çabuk yayılır." },
   { flag: "called_liar", textTr: "Tüccara yalancı dedin." },
   { flag: "knows_rumour", textTr: "Köyün neden sustuğunu öğreniyorsun. Pazarlıkta işe yarayabilir." },
   { flag: "knows_back_door", textTr: "Depoda kilidi kırık bir arka kapı olduğunu biliyorsun." },
@@ -59,7 +59,9 @@ export const MARKS: World["marks"] = [
   { flag: "has_room", textTr: "Handa bir odan var." },
   { flag: "knows_rolf", textTr: "Rolf'un zayıf noktası: Jeanne'in çorbası." },
   { flag: "knows_weakness", textTr: "Tüccar korkunca iki katını ödüyor." },
-  { flag: "found_the_line", textTr: "Kâğıttaki tuhaf satır artık bir kanıt." },
+  { flag: "found_the_line", textTr: "Tuhaf satırı buldun. Bu kâğıt artık bir kanıt." },
+  { flag: "letter_explained", textTr: "Rahip mektuptaki tuhaf satırı açıkladı. Bu kâğıt artık bir kanıt." },
+  { flag: "confronted", textTr: "Tüccar artık sana güvenmiyor." },
   { flag: "gave_it_back", textTr: "Mektup artık sende değil." },
   { flag: "sold_it", textTr: "Mektup artık sende değil." },
   { flag: "way_out", textTr: "Kapı boş. Şimdi kaçabilirsiniz." },

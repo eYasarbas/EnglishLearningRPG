@@ -97,6 +97,7 @@ class SceneVars {
         hintStarters: says.hintStarters?.map((h) => filled(h, offer)),
       },
       ended: reply.ends ?? null,
+      ...(reply.cast && { cast: reply.cast }),
     };
   }
 
@@ -229,9 +230,10 @@ function resolveNegotiation(scene: SceneVars, card: NegotiationCard, reading: In
   if (intent === "accept" && (asked === null || asked === offer)) return withAnswer(agree(offer), topic?.reply, offer);
 
   if (topic?.reply?.leverage) {
-    const more = scene.get("reasons") + 1;
+    const all = topic.reply.leverage === "all";
+    const more = all ? limits.length - 1 : scene.get("reasons") + 1;
     scene.set("reasons", more);
-    const price = Math.max(offer, Math.min(limitFor(more), offer + 1));
+    const price = all ? ceiling : Math.max(offer, Math.min(limitFor(more), offer + 1));
     scene.set("offer", price);
     topic.use();
     return scene.reply(card, topic.id, topic.reply, price);

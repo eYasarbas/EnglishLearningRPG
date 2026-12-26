@@ -1,5 +1,5 @@
 import type { ConversationCard } from "@rpg/engine";
-import { tell, beats, MERCHANT, merchant, trust, flag, reply, WARM_SACK, STANDING_SACK } from "./kit";
+import { tell, beats, MERCHANT, merchant, trust, flag, reply, WARM_SACK, ROLF_WATCHES } from "./kit";
 import { theList } from "./list";
 
 export const somethingWrong: ConversationCard = {
@@ -47,7 +47,7 @@ export const somethingWrong: ConversationCard = {
     },
     {
       id: "wants_out", hint: "The player wants to leave or stop the work.",
-      pattern: /\bi (want to|will|am going to|must|have to|need to) (leave|go( home| away)?|stop|quit)\W*$|\bi am (leaving|going)\W*$|\bnot want (to (do|carry) )?(this|the|your|that|it|them)( (job|work|sacks))?\W*$|\b(good ?bye|i quit)\b/,
+      pattern: /\bi (want to|will|am going to|must|have to|need to) (leave|go( home| away)?|stop|quit)\W*$|\bi am (leaving|going)\W*$|\bnot want (to (do|carry) )?(this|the|your|that|it|them)( (job|work|sacks?))?\W*$|\b(good ?bye|i quit)\b/,
       unless: /\bgo to (work|the warehouse)\b/,
       replies: [reply(
         `The player wants to leave. The merchant does not allow it now and points at the sacks. ${WARM_SACK.outcome}`,
@@ -57,32 +57,32 @@ export const somethingWrong: ConversationCard = {
       id: "open_it", hint: "The player wants to open the sack or look inside.",
       pattern: /\bopen\b|\b(look|see) (in|inside|into)\b|\bshow me\b/, unless: /\b(not|never) (\w+ )?open\b/,
       replies: [reply(
-        `The player wants to open the sack. The merchant forbids it. ${STANDING_SACK.outcome}`,
-        [beats([tell("He stops smiling."), merchant("angry", "Touch it, and you lose the hand."), ...STANDING_SACK.beats])], { ends: "confronted" })],
+        `The player wants to open the sack. The merchant forbids it. ${ROLF_WATCHES.outcome}`,
+        [beats([tell("He stops smiling."), merchant("angry", "Touch it, and you lose the hand."), ...ROLF_WATCHES.beats])], { ends: "confronted" })],
     },
     {
       id: "accuses", hint: "The player says that something is wrong, calls him a bad man, wants the guards, or wants someone to be free.",
       pattern: /\b(guards?|soldiers|police|let (him|her|them|it|the \w+) (go|out)|you (are )?(a |an )?(\w+ )?(monster|bad|evil|thief|liar|lying|lie|hide|hiding)|not (fine|ok|good|all right|right)|(is|are) (very |not )?(strange|wrong)|truth|secret|bad man|(a |big )problem|something (is )?wrong|scared|afraid)\b|^(yes|yeah|yep)([, ]+(sir|there is|it is|very|a lot|i think so|i think))*\W*$/,
       unless: /^(no|nope)\b(?!.*\b(but|you|guards?|truth|secret|let|strange|wrong|not right)\b)|\b(nothing|not) (is )?wrong\b|^(what|is something|is anything) (is )?wrong\b|\bno problem\b|\bnot a problem\b|\bmy (\w+ )?\w+ (is|are) not\b|^(?!.*\b(you|guards?|truth|secret)\b).*\?|\b(not|never) (\w+ ){0,2}(afraid|scared|problem)\b|\bnot (think|see|feel|know|find) (\w+ ){0,2}wrong\b|\bare you (afraid|scared)\b|\bproblem with my\b|\bdo you have a (big )?problem\b|\b(road|weather|village|day|horse) (is|are)\b|^(yes|yeah|yep)\b.*\b((?<!not )(fine|good|ok|all right|ready)|nothing|help|tired|hungry)\b|^i am (?!not\b).*\b(fine|ok)\b|\b(list|read|water|heard?|noise|voice|who is|someone|somebody|child)\b/,
       replies: [reply(
-        `The player says openly that something is wrong. The merchant stops smiling and warns the player. ${STANDING_SACK.outcome}`,
-        [beats([tell("He stops smiling."), merchant("suspicious", "Be careful with your next word."), ...STANDING_SACK.beats])], { ends: "confronted" })],
+        `The player says openly that something is wrong. The merchant stops smiling and warns the player. ${ROLF_WATCHES.outcome}`,
+        [beats([tell("He stops smiling."), merchant("suspicious", "Be careful with your next word."), ...ROLF_WATCHES.beats])], { ends: "confronted" })],
     },
     {
       id: "heard", hint: "The player heard or saw something, or thinks someone is in the sack.",
       pattern: /^what was (that|it)\W*$|\b(noise|sound|voice|whisper\w*|heard?|mov(e|es|ed|ing)|alive|someone|somebody|who|person|child|kid|boy|girl|hand|crying|(saw|see) (something|it)|something (is )?(in|inside))\b/,
       unless: /\b(not|never) (\w+ )?(hear|heard|see)\b|\bheard nothing\b|\bwho are you\b/,
       replies: [reply(
-        `The player heard or saw something in the sacks. The merchant says that good ears are bad luck. ${STANDING_SACK.outcome}`,
-        [beats([tell("He stops smiling."), merchant("suspicious", "You have good ears. That is bad luck."), ...STANDING_SACK.beats])], { ends: "confronted" })],
+        `The player heard or saw something in the sacks. The merchant says that good ears are bad luck. ${ROLF_WATCHES.outcome}`,
+        [beats([tell("He stops smiling."), merchant("suspicious", "You have good ears. That is bad luck."), ...ROLF_WATCHES.beats])], { ends: "confronted" })],
     },
     {
       id: "confront", hint: "The player talks about the list, the water, or what is in the sacks.",
       pattern: /\b((why|needs?|for|grain|sack|drink).* water|water (for|in)|twice a day|(lists?|paper|line)\b.*\b(strange|wrong|odd|weird|funny|not|says?|why)|(strange|wrong|odd|weird|what|why|saw|something|problem|questions?)\b.*\b(list|paper|line)|i (can )?read|(in|inside|open|last|that) (the |a |last |that |this )*sacks?|what is (inside|in)|grain)\b/,
       unless: /^(no|nope|nothing)\b(?!.*\b(water|sacks?|twice|who|why|but|strange|odd|weird|not right|i (can )?read)\b)|^(no\W+)?nothing\b(?!.*\b(water|twice|who|why|but|strange|odd|weird|not right)\b)|\bi (will|did|do|would|can) not (open|look|touch)\b|\b(not|never) (\w+ )?read\b|\bnot (think|see) (\w+ ){0,2}wrong\b|\bjust (reading|read)\b|\b(can|could|may) (i|we) (drink|have|get) (some |a |any )?water\b|\bgive me (some )?water\b|\bnot know (anything )?about\b|\bnot (the |my )?(list|paper)\b|^i (need|want) (some )?water/,
       replies: [reply(
-        `The player shows that they read the list. The merchant stops smiling and says so. ${STANDING_SACK.outcome}`,
-        [beats([tell("He stops smiling."), merchant("suspicious", "So you can read."), ...STANDING_SACK.beats])], { ends: "confronted" })],
+        `The player shows that they read the list. The merchant stops smiling and says so. ${ROLF_WATCHES.outcome}`,
+        [beats([tell("He stops smiling."), merchant("suspicious", "So you can read."), ...ROLF_WATCHES.beats])], { ends: "confronted" })],
     },
     {
       id: "calm", hint: "The player says that nothing is wrong, or hides what they know.",
@@ -108,9 +108,10 @@ export const somethingWrong: ConversationCard = {
   reactions: [
     {
       id: "attack", when: { intents: ["threaten"] }, ends: "confronted",
-      ...reply("The player threatens the merchant. He takes one step back, right against the sacks. A small hand comes out of a sack and takes hold of his coat. In its other hand is half of a wooden bird. Do not say whose hand it is.", [beats([
+      ...reply("The player threatens the merchant. He takes one step back, right against the sacks. A small hand comes out of a sack and takes hold of his coat. He pulls himself free and calls his strong man Rolf, who will walk behind the player. Do not say whose hand it is.", [beats([
         tell("He takes one step back. Now the sacks are right behind him."), merchant("concerned", "Easy. Easy, stranger."),
-        tell("Then he looks down. Five small fingers are holding his coat. In the other hand: half of a wooden bird. Your half fits."),
+        tell("Then he looks down. Five small fingers are holding his coat. He pulls it free."),
+        merchant("angry", "Rolf! Walk behind this one. All the way to the warehouse."),
       ])]),
     },
     {

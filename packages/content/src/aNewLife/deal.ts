@@ -3,17 +3,19 @@ import type { NegotiationCard, Opening } from "@rpg/engine";
 import { tell, sound, beats, MERCHANT, merchant, trust, flag, reply, PRICE_HINTS, SACK_HINTS, WORK_HINTS } from "./kit";
 import { NOT_VISITING, VILLAGE_DONE } from "./village";
 
-/** The offer is always the same. What he says first depends on what the player did in the village. */
-const offer = (when: Opening["when"], first: Beat, note: string): Opening => ({
+/** What he says first, and what he offers, depends on what the player did in the village. */
+const offer = (when: Opening["when"], first: Beat[], note: string, coins: 3 | 4 = 3): Opening => ({
   when,
+  // Four coins are his price after one good reason.
+  ...(coins === 4 && { events: [{ type: "scene_var_set", key: "offer", value: 4 }, { type: "scene_var_set", key: "reasons", value: 1 }] }),
   outcome:
-    `${note} In the market he shows six heavy sacks. He offers 3 coins and hot food for carrying them to the warehouse. ` +
+    `${note} In the market he shows six heavy sacks. He offers ${coins} coins and hot food for carrying them to the warehouse. ` +
     "The player sees one of the sacks move, only for a moment.",
   fallback: beats([
-    first,
+    ...first,
     tell("Six big sacks lie next to a wall. One of them moves. Or was it the wind?"),
-    merchant("neutral", "Six sacks. You carry them to the warehouse. I pay 3 coins and a hot meal. What do you say?"),
-  ], ["3 coins aren't enough, because...", "I think that sack...", "How far is it?"]),
+    merchant("neutral", `Six sacks. You carry them to the warehouse. I pay ${coins} coins and a hot meal. What do you say?`),
+  ], [`${coins} coins aren't enough, because...`, "I think that sack...", "How far is it?"]),
 });
 
 export const theDeal: NegotiationCard = {
@@ -30,16 +32,16 @@ export const theDeal: NegotiationCard = {
   deflect: ["If asked what is in the sacks, say it is only grain.", "If asked why a sack moved, say it was rats."],
   rules: { limits: [3, 4, 5, 6], patience: 3, payVar: "agreed_pay" },
   openings: [
-    offer([{ flag: "talked_to_people" }], merchant("suspicious", "I said: don't talk to people. This village has eyes, and I pay for them."),
+    offer([{ flag: "talked_to_people" }], [sound("The bell. One long, cold note."), merchant("suspicious", "I said: don't talk to people. This village has eyes, and I pay for them.")],
       "The merchant knows that the player talked to people in the village, and he does not like it."),
-    offer([{ flag: "in_a_hurry" }], merchant("happy", "Before the bell! I like people who don't look around."),
-      "The player came straight to the market. The merchant likes that."),
-    offer(undefined, sound("The bell rings. He is already here."), "The bell rings."),
+    offer([{ flag: "in_a_hurry" }], [merchant("happy", "Before the bell! I like people who don't look around. I pay for that, too.")],
+      "The player came straight to the market. The merchant likes that and pays more.", 4),
+    offer(undefined, [sound("The bell rings. He is already here.")], "The bell rings."),
   ],
   topics: [
     {
       id: "rumour", hint: "The player tells the merchant what the village says about him: people stop singing, are afraid, or cry when he comes.",
-      pattern: /\b(village|people|everybody|everyone|they|women|woman|priest|somebody|someone)\b.*\b(sing(ing)?|quiet|silent|afraid|scared|cry|cries|crying|talk(ing|ed|s)? about|say|said|told|know|knows|hate)\b|\bsix sacks\b.*\bsix sacks\b/,
+      pattern: /\b(village|people|everybody|everyone|they|women|woman|priest|somebody|someone)\b.*\b(sing(ing)?|quiet|silent|afraid|scared|cry|cries|crying|talk(ing|ed|s)? about|say|said|told|know|knows|hate)\b|\b(anne|colette)\b|\bknow what you (did|do)\b|\byour secret\b|\bin your sleep\b|\bsix sacks\b.*\bsix sacks\b/,
       unless: /\bknow where\b/, when: [{ flag: "knows_rumour" }],
       replies: [{
         leverage: true, events: [flag("used_rumour")],
@@ -52,11 +54,25 @@ export const theDeal: NegotiationCard = {
       id: "weakness", hint: "The player says that the merchant is afraid, or that he pays double when he is afraid.",
       pattern: /\byou (are )?(\w+ )?(afraid|scared|nervous)\b|\b(pay|paid|pays) (me )?(double|twice|more when)\b|\bdouble\b/, when: [{ flag: "knows_weakness" }],
       replies: [{
-        leverage: true, events: [flag("used_weakness")],
-        ...reply("The player knows that the merchant pays double when he is afraid. He offers {offer} coins at once.", [beats([
-          merchant("angry", "Jeanne talks too much."), tell("But his hand is already in his bag."), merchant("concerned", "{offer} coins."),
+        leverage: "all", events: [flag("used_weakness")],
+        ...reply("The player knows that the merchant pays double when he is afraid. He offers {offer} coins at once, double.", [beats([
+          merchant("angry", "Jeanne talks too much."), tell("But his hand is already in his bag."), merchant("concerned", "{offer} coins. Double. Now be quiet."),
         ], SACK_HINTS)]),
       }],
+    },
+    {
+      id: "sorry", hint: "The player says sorry for being rude.",
+      pattern: /\bsorry\b|\bnot mean\b|\bapologi/, when: [{ flag: "was_rude" }],
+      replies: [reply("The merchant takes the sorry and goes back to his offer of {offer} coins.", [beats([
+        merchant("neutral", "Hm. Sorry is cheap, but it's a good word."),
+      ], PRICE_HINTS)], { question: "{offer} coins. Well?" })],
+    },
+    {
+      id: "same_price", hint: "The player asks if the offered price is all right, or repeats it as a question.",
+      pattern: /^(so |ok )*(is |are )?(it )?(\d+|three|four|five|six)( coins?)? (is |are )?(ok|good|fine|right|enough|all right)\W*\?/,
+      replies: [reply("The merchant says yes, {offer} coins, and wants to shake hands.", [beats([
+        merchant("neutral", "{offer} coins. That's what I said."),
+      ], ["Yes, it's...", "No, I want...", "What is in...?"])], { question: "Do we have a deal?" })],
     },
     {
       id: "dont_understand", hint: "The player does not understand the merchant.",
@@ -80,13 +96,6 @@ export const theDeal: NegotiationCard = {
       ], WORK_HINTS)], { question: "{offer} coins. Yes or no?" })],
     },
     {
-      id: "word_warehouse", hint: "The player asks what a warehouse is.",
-      pattern: /\bwhat (is|does|means?) (a |the )?warehouse( mean)?\W*$/,
-      replies: [reply("The merchant explains the word: a big house for goods, not for people.", [beats([
-        merchant("neutral", "A big house. Nobody lives in it. Only sacks."),
-      ], WORK_HINTS)])],
-    },
-    {
       id: "bird", hint: "The player shows or mentions the half of a wooden bird from their pocket.",
       pattern: /\b(bird|wooden|toy|my pocket)\b/,
       replies: [reply("The merchant sees the half bird, looks at the sacks for a moment, and tells the player to put it away.", [beats([
@@ -97,7 +106,7 @@ export const theDeal: NegotiationCard = {
       id: "silence", hint: "The player offers to keep quiet or to ask no questions.",
       pattern: /\b(not|never) (\w+ )?(tell (any|every|some|the)\w*|say anything|ask (\w+ )?questions?)\b|\bno (more )?questions\b|\bkeep (quiet|(the|your|a) secret)\b|\bsay nothing\b|\bsilence\b/,
       replies: [{
-        leverage: true, events: [flag("asked_about_sack")],
+        leverage: true,
         ...reply("The player offers to keep quiet. The merchant likes that and offers {offer} coins for it.", [beats([
           tell("He takes you by the arm, away from the other people."),
           merchant("suspicious", "Quiet! {offer} coins. And you saw nothing."),
@@ -113,7 +122,7 @@ export const theDeal: NegotiationCard = {
     },
     {
       id: "lying", hint: "The player says that the merchant lies or hides something.",
-      pattern: /\b(you (are )?(lying|lie|a liar|hide|hiding)|not (true|the truth)|not believe (you|that|it|this)|your secret)\b/,
+      pattern: /\b(you (are )?(lying|lie|a liar|hide|hiding)|not (true|the truth)|not believe (you|that|it|this))\b/,
       replies: [{
         leverage: true, events: [flag("called_liar")],
         ...reply("The player says that the merchant is lying. He does not deny it. He offers {offer} coins if the player stops saying that.", [beats([
@@ -122,11 +131,21 @@ export const theDeal: NegotiationCard = {
       }],
     },
     {
+      id: "secret", hint: "The player says that they know his secret or know what he does.",
+      pattern: /\byour secret\b|\bknow what you (did|do)\b|\b(anne|colette)\b/,
+      replies: [{
+        leverage: true,
+        ...reply("The player says that they know a secret. The merchant wants to hear nothing about it and offers {offer} coins.", [beats([
+          tell("His smile stays, but his eyes go somewhere else."), merchant("suspicious", "Everybody has a secret. {offer} coins, and I don't ask about yours."),
+        ], SACK_HINTS)]),
+      }],
+    },
+    {
       id: "guards", hint: "The player wants the truth about the sacks or threatens to tell the guards or other people.",
       pattern: /\b(guards?|police|soldiers?|the truth|tell (to )?(every(one|body)|people|them|somebody|someone|the \w+))\b/,
       unless: /\btell them\b.*\bcarry\b/,
       replies: [{
-        leverage: true, events: [flag("asked_about_sack"), trust(-1)],
+        leverage: true, events: [trust(-1)],
         ...reply("The player wants the truth or speaks of the guards. The merchant gets nervous, lowers his voice and offers {offer} coins for no more questions.", [beats([
           tell("He looks left. He looks right."),
           merchant("concerned", "The guards don't like Englishmen, my friend. {offer} coins, and no more questions."),
@@ -163,7 +182,7 @@ export const theDeal: NegotiationCard = {
     },
     {
       id: "look_inside", hint: "The player wants to look into a sack, touch it or open it.",
-      pattern: /\b(look|see|open|touch|check|show)\b.*\b(inside|in (the|that|it)|sacks?|them)\b|\bopen\b/, unless: /\bnot (open|look|touch)\b/,
+      pattern: /\b(want to|let me|can i|may i|could i) (see|open|touch|check|look at) (it|that|this|them)\b|\b(look|see|open|touch|check|show)\b.*\b(inside|in (the|that|it)|sacks?|them)\b|\bopen\b/, unless: /\bnot (open|look|touch)\b/,
       replies: [reply("The merchant steps in front of the sacks and forbids it. His hand is shaking a little.", [beats([
         merchant("angry", "Touch that sack and you get nothing."), tell("He says it quietly. But his hand is shaking."),
       ], SACK_HINTS)], { events: [flag("asked_about_sack")] })],
@@ -190,7 +209,7 @@ export const theDeal: NegotiationCard = {
     },
     {
       id: "weight", hint: "The player asks how heavy the sacks are, how many there are, or whether someone or something helps.",
-      pattern: /\bhow (much |many )?(heavy|many|big|kilos?)\b|\balone\b|\b(help|with) me\b|\bwho (else|helps|carries)\b|\b(are (they|the sacks|these)|is (it|this|that)) (very |too |so )?heavy\b|\bonly (\d+|one|two|three|four|five) sacks?\b|\bcarry (only )?([1-57-9]|one|two|three|four|five)\b|\bwhy do not you\b|\b(your|the|a) (horse|cart)\b/,
+      pattern: /\bhow (much |many )?(heavy|many|big|kilos?)\b|\balone\b|\bhelp me\b|\b(help|carry|come|work|lift)\b.*\bwith me\b|\bwho (else|helps|carries)\b|\b(are (they|the sacks|these)|is (it|this|that)) (very |too |so )?heavy\b|\bonly (\d+|one|two|three|four|five) sacks?\b|\bcarry (only )?([1-57-9]|one|two|three|four|five)\b|\bwhy do not you\b|\b(your|the|a) (horse|cart)\b/,
       unless: /\bhow (much |many )(time|hours|minutes|money)\b/,
       replies: [
         reply("Six heavy sacks, and the player carries them alone. The merchant has a bad back, he says.", [beats([

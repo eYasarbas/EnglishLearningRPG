@@ -2,12 +2,15 @@ import type {
   Beat, CefrLevel, InterpretRequest, InterpretResponse, NarrateRequest, NarrateResponse,
 } from "@rpg/contracts";
 import { buildNarrateRequest, findNarrationProblem } from "./narration";
-import { isUnfinished, plain, readLocally } from "./localReader";
+import { askedWord, isUnfinished, plain, readLocally } from "./localReader";
 import { answeredTopics, openTopics, resolve } from "./resolve";
 import type { PlayerAction } from "./resolve";
 import { allHold, pickNextCard, pickOpening } from "./selector";
 import { applyEvents, initialState, RuleError } from "./state";
 import type { AuthoredBeats, GameEvent, GameState, Place, SceneCard, World } from "./types";
+
+/** "What is new?" is about the scene. */
+const NO_WORD = /^(new|next|important|strange|dangerous|different|better|best|possible|happening|moving|alive|coming|left|true|safe)$/;
 
 export interface Turn {
   id: string;
@@ -26,8 +29,10 @@ export interface Turn {
   saying?: string;
   /** What this turn changed for good, ready to show. */
   changes?: { money: number; marks: string[] };
-  /** The place the player chose to get to this scene. */
-  wentTo?: string;
+  /** Who else speaks in it, besides the cast of the scene. */
+  cast?: string[];
+  /** Where and with how much money the player was before this answer. The screen shows it until the text is read. */
+  from?: { locationId: string; money: number };
 }
 
 export interface SavedCampaign {
@@ -184,6 +189,15 @@ export class GameSession {
     });
   }
 
+  /** The word a question such as "What does warehouse mean?" is about. "What is moving?" asks the character instead. */
+  wordAsked(text: string): string | null {
+    const word = askedWord(text);
+    const direct = /\b(mean|means|meaning)\b|\bwhat is an? /i.test(text);
+    if (!word || direct || !this.card) return word;
+    const t = plain(text);
+    return openTopics(this.card, this.current).some((o) => o.pattern.test(t) && !o.unless?.test(t)) || NO_WORD.test(word) ? null : word;
+  }
+
   /** The price on the table, in a negotiation. */
   get currentOffer(): number | null {
     const card = this.card;
@@ -213,36 +227,36 @@ export class GameSession {
     card: SceneCard, action: PlayerAction, playerText: string | null, language: Turn["language"],
     mode: "normal" | "offline" = "normal",
   ): Promise<Turn> {
-    const { outcome, events, fallback } = resolve(this.options.world, this.current, card, action);
-    const saying = action.kind === "say" ? this.naturalWay(card, action.reading, playerText ?? "") : undefined;
+    const { outcome, events, fallback, ended, cast } = resolve(this.options.world, this.current, card, action);
+    const saying = action.kind === "say" ? this.naturalWay(card, action.reading, playerText ?? "", ended === "agreed") : undefined;
     return this.commit({
       id: this.options.newId(), cardId: card.id, playerText,
       tappedLineId: action.kind === "tap_line" ? action.lineId : null,
-      outcome, beats: null, hintStarters: [], source: null, fallback, language, ...(saying && { saying }),
+      outcome, beats: null, hintStarters: [], source: null, fallback, language, ...(saying && { saying }), ...(cast && { cast }),
     }, events, mode);
   }
 
-  private naturalWay(card: SceneCard, reading: InterpretResponse, playerText: string): string | undefined {
+  /** Another way to say it, only when it means the same as what the player said. */
+  private naturalWay(card: SceneCard, reading: InterpretResponse, playerText: string, agreed: boolean): string | undefined {
     const { language, intent, topicId, inEnglish, confidence } = reading;
     if (!inEnglish || confidence === "low" || language.corrected || language.issues.length > 0) return undefined;
     const sayings = this.options.world.sayings[card.id];
-    // "The road is long, so I want more" touches the distance, but it doesn't ask about it.
-    const argues = intent === "offer" || intent === "answer" || intent === "refuse";
-    const onTopic = sayings?.[topicId ?? ""];
-    const saying = onTopic && !(argues && onTopic.endsWith("?")) ? onTopic : sayings?.[`@${intent}`];
+    const said = plain(playerText);
     const letters = (text: string) => plain(text).replace(/[^a-z0-9]/g, "");
-    return saying && !letters(playerText).includes(letters(saying)) ? saying : undefined;
+    // A closed deal is a yes, whatever else the player brought up.
+    return [agreed ? "@accept" : topicId ?? "", `@${intent}`].map((key) => sayings?.[key])
+      .find((s) => s?.like.test(said) && !letters(playerText).includes(letters(s.english)))?.english;
   }
 
   /** Goes to a place. The scene there opens in the same turn. */
   async goTo(placeId: string): Promise<void> {
     await this.exclusive(async () => {
       const { events } = resolve(this.options.world, this.current, this.requireCard(), { kind: "go", placeId });
-      await this.openNext(events, placeId);
+      await this.openNext(events);
     });
   }
 
-  private async openNext(before: GameEvent[] = [], wentTo?: string): Promise<void> {
+  private async openNext(before: GameEvent[] = []): Promise<void> {
     const state = applyEvents(this.current, before);
     const card = pickNextCard(state, this.options.world.cards);
     if (!card) throw new RuleError("no scene is available");
@@ -250,7 +264,7 @@ export class GameSession {
     await this.commit({
       id: this.options.newId(), cardId: card.id, playerText: null, tappedLineId: null,
       outcome: opening.outcome, beats: null, hintStarters: [], source: null,
-      fallback: opening.fallback, language: null, ...(wentTo && { wentTo }),
+      fallback: opening.fallback, language: null,
     }, [
       ...before,
       { type: "scene_started", cardId: card.id },
@@ -265,7 +279,11 @@ export class GameSession {
     const next = applyEvents(this.current, events);
     const marks = this.options.world.marks.filter((m) => next.flags[m.flag] && !this.current.flags[m.flag]).map((m) => m.textTr);
     const money = next.money - this.current.money;
-    const turn = marks.length > 0 || money !== 0 ? { ...bare, changes: { money, marks } } : bare;
+    const { locationId } = this.current;
+    const moves = bare.playerText !== null && (money !== 0 || locationId !== next.locationId);
+    const turn: Turn = {
+      ...bare, ...((marks.length > 0 || money !== 0) && { changes: { money, marks } }), ...(moves && { from: { locationId, money: this.current.money } }),
+    };
     await this.options.store.commitTurn(this.campaignId, this.log.length + 1, turn, events, next);
     this.current = next;
     this.log.push(turn);
@@ -284,9 +302,9 @@ export class GameSession {
       try {
         const answer = await performer.narrate(buildNarrateRequest(world, this.current, card, {
           requestId: `${turn.id}:${attempt}`, level, outcome: turn.outcome, previousProblem: problem,
-          recentLines: this.recentLines(), playerText: turn.playerText,
+          recentLines: this.recentLines(), playerText: turn.playerText, cast: turn.cast,
         }), this.calls.signal);
-        problem = findNarrationProblem(world, this.current, card, turn.outcome, turn.playerText, level, answer);
+        problem = findNarrationProblem(world, this.current, card, turn.outcome, turn.playerText, level, answer, turn.cast);
         if (!problem) told = answer;
       } catch {
         break; // Offline, over budget or refused: the authored text takes over.
@@ -299,13 +317,25 @@ export class GameSession {
       ...turn,
       beats: told?.beats ?? turn.fallback.beats,
       // A single hint is a translation of what the player tried to say. The other hints stay beside it.
-      hintStarters: [...new Set(hints.length === 1 ? [...hints, ...before] : hints)].slice(0, 3),
+      hintStarters: this.freshHints(turn, [...new Set(hints.length === 1 ? [...hints, ...before] : hints)]),
       source: told ? "model" : "authored",
     };
     // The result is saved already. Without its text it is told again on the next start.
     if (!this.stop.signal.aborted) await store.saveBeats(finished).catch(() => undefined);
     this.log[this.log.findIndex((t) => t.id === turn.id)] = finished;
     return finished;
+  }
+
+  /** A hint that was used already makes room for one that was not. */
+  private freshHints(turn: Turn, hints: string[]): string[] {
+    const inScene = this.log.slice(Math.max(0, this.log.map((t) => t.cardId === turn.cardId && t.playerText === null).lastIndexOf(true)));
+    const said = inScene.flatMap((t) => (t.playerText ? [plain(t.playerText)] : []));
+    const opening = (hint: string) => plain(hint).replace(/[.?! ]+$/, "");
+    const used = (hint: string) => /\.\.\./.test(hint) && opening(hint).split(" ").length > 2 && said.some((t) => t.startsWith(opening(hint)));
+    const others = inScene.flatMap((t) => (t.id === turn.id ? [] : t.hintStarters)).filter((h) => /\.\.\./.test(h) && !hints.includes(h));
+    const fresh = hints.filter((h) => !used(h));
+    if (this.card?.interaction !== "conversation" || fresh.length === hints.length) return hints.slice(0, 3);
+    return [...new Set([...fresh, ...others.filter((h) => !used(h)), ...hints])].slice(0, 3);
   }
 
   private recentLines(): string[] {

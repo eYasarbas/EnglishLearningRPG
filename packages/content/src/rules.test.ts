@@ -151,7 +151,9 @@ describe("what the narrator may know", () => {
     expect(check("Four coins.", "merchant_01", "There is a child in...")).toMatch(/must not know/);
     expect(check("A child? No.", "merchant_01", "Yes, I...", "Is there a child inside?")).toBeNull();
     expect(check("Yes, there is a child in the sack.", "merchant_01", "Yes, I...", "Is there a child inside?")).toMatch(/must not know/);
-    expect(check("Something is breathing in there.")).toMatch(/must not know/);
+    expect(check("There is a breathing hole.")).toMatch(/must not know/);
+    expect(check("The merchant took Anne's son. Her daughter too.")).toMatch(/must not know/);
+    expect(check("She holds her breath.")).toBeNull();
     for (const wrong of ["Fifteen coins.", "A hundred coins.", "I'll pay six.", "Six more coins."]) expect(check(wrong), wrong).toMatch(/price/);
     expect(check("Four coins.", "merchant_01", "All right, 6 coins...")).toMatch(/price 6/);
     expect(check("Four coins for six sacks. Ten minutes.")).toBeNull();

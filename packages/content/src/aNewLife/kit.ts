@@ -13,6 +13,21 @@ export const trust = (delta: number): GameEvent => ({ type: "relationship_change
 export const flag = (key: string): GameEvent => ({ type: "flag_set", key, value: true });
 export const reply = (outcome: string, says: AuthoredBeats[], rest: Partial<Reply> = {}): Reply => ({ outcome, says, ...rest });
 
+/** "Not" before one of these calms somebody. It refuses nothing. */
+const CALMS = "(?: (?:be )?(?:afraid|worry|scared|cry|shout|wait)\\b)";
+/** Words of one clause that say no to nothing. */
+const CLAUSE = `(?:(?!\\b(?:not|never)\\b(?!${CALMS})|\\bno\\b(?! (?:problem|time|worries)\\b))[^.!?,;])*`;
+/** Another person does it, or it is a question about it. */
+const OTHERS = "(?!(?:he|she|they|rolf|the merchant|the guards?|people|(?:do|did|are) you|what|where|who|why|how|is|does)\\b)";
+const STARTS = `(?:(?:^|[.!?,;] ?|\\b(?:but|so|then) )(?:(?:no|yes|ok|well|then) )*${OTHERS}|(?<=not worry )|(?<=not be (?:afraid|scared) ))`;
+/** The player clearly decides to do it. "Not the church" and "Is the church safe?" are no decision. */
+export const decides = (doing: string) => new RegExp(`${STARTS}${CLAUSE}\\b(?:${doing})\\b`);
+const GO = "go|going|run|running|come(?! from)|take|taking|bring|bringing|hide|hiding|escape|leave|walk|get|try|sleep|stay|follow|choose|visit|ask|find|need|want|prefer";
+/** The player clearly goes to a place, or answers with its name only. */
+export const goesTo = (place: string) => new RegExp(
+  `${decides(`(?:${GO})\\b${CLAUSE}\\b(?:${place})`).source}|` +
+  `(?:^|[.!?,;] ?|\\bbut )(?:(?:ok|yes|maybe|then|to|the|into|in|a|at|your|my|and|let us|quick|now|please|i say|i choose|behind|of|same) )*(?:${place})(?: (?:then|please|now|quick|is (?:good|better|safe|best|near|ok)))* ?(?:[.!,;]|$)`);
+
 export const COME_HINTS = ["Yes, I'll come.", "No, thank you.", "First, tell me..."];
 /** After he has said something about the work. */
 export const JOB_HINTS = ["How much will you...?", "I'm not strong, but...", "OK, I'll come."];
@@ -26,25 +41,25 @@ export const WORK_HINTS = ["That is hard, so...", "I need more because...", "Yes
 
 export const wrongLine = (text: string) => reply("The line the player chose is normal for a merchant. Time is running out.", [beats([tell(text)])]);
 
-/** How the last scenes close. Each one shows the other half of the bird. */
+/** How the last scenes close. Somebody small is in that sack, but nobody says it. */
 export const WARM_SACK = {
-  outcome: "The player lifts the last sack. It is warm. A very small voice whispers: please. A small hand holds out half of a wooden bird. It fits the player's half. Do not say whose hand it is.",
+  outcome: "The player lifts the last sack. It is warm. A very small voice whispers: please. A small hand comes out and holds on to the player's sleeve. Do not say whose hand it is.",
   beats: [
     tell("You lift the last sack. It is heavy. And it is warm."), sound("A very small voice, close to your ear: \"Please.\""),
-    tell("A small hand holds something out. Half of a wooden bird. Your half fits."),
+    tell("A small hand comes out of a hole and takes your sleeve. It doesn't let go."),
   ],
 };
-export const STANDING_SACK = {
-  outcome: "He looks at the road. Nobody is there. Behind him, one of the sacks is standing up. A small hand holds out half of a wooden bird. It fits the player's half. Do not say whose hand it is.",
+export const ROLF_WATCHES = {
+  outcome: "He calls his strong man Rolf, who will walk behind the player to the warehouse. Behind them, five small fingers come out of a hole in the last sack. Do not say whose fingers they are.",
   beats: [
-    tell("He looks at the road behind you. Nobody is there."), tell("Behind him, one of the sacks is standing up."),
-    tell("A small hand holds something out. Half of a wooden bird. Your half fits."),
+    merchant("angry", "Rolf! Walk behind this one. All the way to the warehouse."),
+    tell("Behind him, five small fingers come out of the last sack. Only you see them. Then they are gone."),
   ],
 };
 export const POINTING = {
-  outcome: "He goes back to his cart. From a hole in the last sack on the cart, one small finger points at the player. Then the hand shows half of a wooden bird, like the player's. Do not say whose hand it is.",
+  outcome: "He goes back to his cart. From a hole in the last sack on the cart, one small finger points at the player. Do not say whose finger it is.",
   beats: [
     tell("He goes back to the cart. From a hole in the last sack, one small finger points at you."),
-    tell("Then the hand opens. In it is half of a wooden bird. Like yours."),
+    tell("Then the cart turns the corner."),
   ],
 };

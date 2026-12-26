@@ -32,7 +32,7 @@ describe("a whole game without a model", () => {
     expect(game.card?.id).toBe("ch1.the_village");
     await expect(game.goTo("castle")).rejects.toThrow("needs a place");
     await game.goTo("well");
-    expect(game.turns.at(-1)).toMatchObject({ cardId: "ch1.the_well", wentTo: "well" });
+    expect(game.turns.at(-1)).toMatchObject({ cardId: "ch1.the_well" });
     game = await reopen();
     const why = await game.say("Why did you stop singing?");
     expect(why.changes?.marks).toHaveLength(1);
@@ -61,11 +61,15 @@ describe("a whole game without a model", () => {
     await game.say("I'm sorry, I can't help you.");
     expect(game.card?.id, "a sad end is asked about twice").toBe("ch1.the_last_sack");
     await game.say("No, I'll take you to the guards.");
+    expect(game.turns.at(-1)!.fallback.beats[0]!.text, "he knows too much, so Rolf is at the door").toMatch(/at the door/);
+    await game.say("Colette told me about another door.");
+    expect(game.state.flags.way_out).toBe(true);
+    await game.say("I'll take you to the guards.");
     await game.say("Yes, I'll show them the paper.");
 
     game = await reopen();
     expect(game.chapterOver).toBe(true);
-    expect(game.state.flags).toMatchObject({ hired: true, knows_back_door: true, found_the_line: true, confronted: true, saved_him: true });
+    expect(game.state.flags).toMatchObject({ hired: true, knows_back_door: true, found_the_line: true, confronted: true });
     expect(world.ending.variants.find((v) => allHold(v.when, game.state))?.id).toBe("guards_yes");
     // Ten, and one paid before the work.
     expect(game.state.money).toBe(11);

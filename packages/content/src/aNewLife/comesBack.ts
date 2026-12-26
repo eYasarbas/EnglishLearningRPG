@@ -18,11 +18,11 @@ const DID_NOT_READ = reply("The player says they did not or cannot read it. So t
 
 const READ_THE_LETTER = reply(
   "The player shows that they read the letter. The merchant stops smiling. He looks at the road, nobody is there. " +
-  "On the cart behind him, one of the sacks is sitting up. A small hand holds out half of a wooden bird. Do not say whose hand it is.",
+  "On the cart behind him, one of the sacks is sitting up. A small hand comes out of it and waves. Do not say whose hand it is.",
   [beats([
     tell("He stops smiling."), merchant("suspicious", "So you can read. That is bad luck. For you."),
     tell("He looks at the road behind you. Nobody is there."), tell("Behind him, on the cart, one of the sacks is sitting up."),
-    tell("A small hand comes out of it. It is holding half of a wooden bird. Like yours."),
+    tell("A small hand comes out of it. It waves at you."),
   ])], { ends: "confronted" });
 
 export const heComesBack: ConversationCard = {
@@ -127,7 +127,7 @@ export const heComesBack: ConversationCard = {
     },
     {
       id: "gives", hint: "The player gives the paper back.",
-      pattern: /\b(here (it )?(is|you are)|here$|here[.,!]|take (it(?! easy)|this|(your|the) (paper|letter))|give (it|you)|i (have|found|picked( up)?) (it|this|(your|a|the|this) (paper|letter))|(paper|letter|it) is yours|this is (your|the) (paper|letter)|is this (it|yours|(your|the) (paper|letter)))\b|^here\b|^yes\W+take\b|^(is it |do you mean |you mean |maybe )?this (one|paper|letter)\W*$/,
+      pattern: /\b(here (it )?(is|you are)|here$|here[.,!]|take (it(?! easy)|this|(your|the) (paper|letter))|give (it|you)|(paper|letter|it) is yours|this is (your|the) (paper|letter)|is this (it|yours|(your|the) (paper|letter)))\b|^here\b|^yes\W+take\b|^(is it |do you mean |you mean |maybe )?this (one|paper|letter)\W*$/,
       unless: /\b(not|never) (\w+ )?(have|found|find|see|seen|saw|here|take|took|give)\b|\b(can|could|should|may|will|must|do) i\b|\bi (have|found) it (funny|strange|(at|in) (home|the (house|village)))\b|\bnot (think|know|believe|sure)\b.*\byours\b|^(?!.*\b(is this|do you mean|you mean|is it|this (one|paper|letter)\W*$|here (it )?(is|you are)|take it)\b).*\?|\bno paper\b|\bnothing\b/,
       replies: [reply(
         `The player gives the letter back. The merchant asks if they read it, does not wait for the answer, and leaves quickly. ${POINTING.outcome}`,
@@ -142,8 +142,15 @@ export const heComesBack: ConversationCard = {
       replies: [NO_MORE_COINS, KEEPS],
     },
     {
+      id: "which", hint: "The player asks what paper he means.",
+      pattern: /\b(what|which) (kind of |sort of )?(paper|letter)\b/,
+      replies: [reply("The merchant explains: one page, folded, white. He asks again if the player saw it.", [beats([
+        merchant("suspicious", "One page. Folded. White. Did you see it, or not?"),
+      ], ["No, I didn't see any...", "Yes, here is...", "What will you pay...?"])])],
+    },
+    {
       id: "denies", hint: "The player says they saw nothing, or asks what paper he means.",
-      pattern: /^no\b(?! (problem|i have))|\b(did|do|have) not (see|have|know|find|found|seen|saw|your)\b|\b(saw|found|see) nothing\b|^nothing\b|\bwhat (kind of )?paper\b|\bwhich paper\b|\bno paper\b|\bnever\b|\bnot (here|find|take|took|know this)\b|\bno\W*$/,
+      pattern: /^no\b(?! (problem|i have))|\b(did|do|have) not (see|have|know|find|found|seen|saw|your)\b|\b(saw|found|see) nothing\b|^nothing\b|\bno paper\b|\bnever\b|\bnot (here|find|take|took|know this)\b|\bno\W*$/,
       replies: [reply(
         `The player says they did not see a paper. The merchant looks at the player's hands, then goes back to his cart. ${POINTING.outcome}`,
         [beats([
@@ -152,7 +159,7 @@ export const heComesBack: ConversationCard = {
     },
     {
       id: "saw_it", hint: "The player says yes, or that they saw it or perhaps know something, but does not give it back yet.",
-      pattern: /\b(yes|maybe|perhaps|i saw|i found|i have it|i know|look like|my pocket)\b/,
+      pattern: /\b(yes|maybe|perhaps|i saw|i (have )?found|i picked|i have (it|this|your|the|a (paper|letter))|i know|look like|my pocket)\b/,
       replies: [reply("The player knows something about the paper. The merchant comes closer and wants to see it.", [beats([
         tell("He comes closer. You can smell his wet coat."), merchant("concerned", "Where is it? Show me."),
       ], ["Here, take...", "The wind...", "What will you pay...?"])])],
@@ -173,9 +180,9 @@ export const heComesBack: ConversationCard = {
   reactions: [
     {
       id: "attack", when: { intents: ["threaten"] }, ends: "confronted",
-      ...reply("The player threatens the merchant. He runs back to his cart, but the cart is moving, and nobody is on it. Only sacks. One of them holds out half of a wooden bird. Do not say whose hand it is.", [beats([
+      ...reply("The player threatens the merchant. He runs back to his cart, but the cart is moving, and nobody is on it. Only sacks. A small hand waves from one of them. Do not say whose hand it is.", [beats([
         tell("He steps back, turns, and runs to his cart."), tell("But the cart is moving. And there is nobody on it. Only sacks."),
-        tell("From one of them, a small hand holds out half of a wooden bird. Like yours."),
+        tell("From one of them, a small hand waves at you."),
       ])]),
     },
     {

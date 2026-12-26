@@ -3,12 +3,12 @@ import { applyEvents, findNarrationProblem, initialState, splitWords } from "@rp
 import type { AuthoredBeats, GameEvent, Reply, SceneCard, World } from "@rpg/engine";
 import { worlds } from "./index";
 
-interface Text { name: string; outcome: string; text: AuthoredBeats; events: GameEvent[] }
+interface Text { name: string; outcome: string; text: AuthoredBeats; events: GameEvent[]; cast?: string[] }
 
 /** Every hand-written text in a card, with the events that happen before it is shown. */
 function texts(world: World, card: SceneCard): Text[] {
   const all = (name: string, r: Reply): Text[] =>
-    r.says.map((text, i) => ({ name: `${name} ${i}`, outcome: r.outcome, text, events: r.events ?? [] }));
+    r.says.map((text, i) => ({ name: `${name} ${i}`, outcome: r.outcome, text, events: r.events ?? [], cast: r.cast }));
   const openings = card.openings.map((o, i) =>
     ({ name: `opening ${i}`, outcome: o.outcome, text: o.fallback, events: o.events ?? [] }));
   if (card.interaction === "document") {
@@ -49,9 +49,10 @@ describe.each(Object.values(worlds))("$id", (world) => {
     ...(card.interaction === "document" ? [card.document.title, ...card.document.lines.map((l) => l.text)] : []),
     ...(card.interaction === "day_plan" ? card.places.flatMap((p) => [p.label, p.teaser]) : []),
   ]);
-  it("explains every word of its scenes", () => {
-    const names = /^(Anne|Aubin|Colette('s)?|Jeanne|Martin|Normandy|Perrin|Rolf|Rouen|Saint|eh|ha|hm|ok|I|I'[a-z]+|you|you're|your|me|my|an)$/i;
-    const unknown = written.flatMap((text) => splitWords(world, text).filter((p) => !p.meaning)
+  const suggested = Object.values(world.sayings).flatMap((s) => Object.values(s).map((v) => v.english));
+  it("explains every word of its scenes and of the sentences it suggests", () => {
+    const names = /^(Anne|Aubin|Colette('s)?|Jeanne|Martin|Normandy|Perrin|Rolf|Rouen|Saint|eh|ha|hm|ok|an)$/i;
+    const unknown = [...written, ...suggested].flatMap((text) => splitWords(world, text).filter((p) => !p.meaning)
       .flatMap((p) => p.text.replaceAll("{offer}", "").match(/[A-Za-z]+(?:'[a-z]+)?/g) ?? []).filter((w) => !names.test(w)));
     expect([...new Set(unknown)]).toEqual([]);
   });
@@ -73,6 +74,8 @@ describe.each(Object.values(worlds))("$id", (world) => {
     });
 
     it("changes something in the world however it ends", () => {
+      // The end of the chapter is decided by the way its last scene ended.
+      if (world.ending.variants.some((v) => v.when.some((c) => "ended" in c && c.ended === card.id))) return;
       for (const [outcome, events] of Object.entries(card.outcomes)) expect(events.length, outcome).toBeGreaterThan(0);
     });
 
@@ -86,7 +89,7 @@ describe.each(Object.values(worlds))("$id", (world) => {
         const fill = (s: string) => s.replaceAll("{offer}", "4");
         const problem = findNarrationProblem(world, state, card, fill(t.outcome), null, "A2", {
           beats: t.text.beats.map((b) => ({ ...b, text: fill(b.text) })), hintStarters: t.text.hintStarters ?? [],
-        });
+        }, t.cast);
         expect(problem, `${t.name}`).toBeNull();
       }
     });

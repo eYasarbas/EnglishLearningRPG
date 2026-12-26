@@ -32,6 +32,20 @@ export const theStranger: ConversationCard = {
       ], ["Yes, I...", "No, I...", "What is...?"])], { question: "Yes?" })],
     },
     {
+      id: "sleep_talk", hint: "The player asks what they said in their sleep.",
+      pattern: /\bwhat\b.*\b(say|said|talk|talked)\b.*\bsleep\b|\bwhat did i (say|talk)\b|\bin my sleep\b/,
+      replies: [reply("The merchant heard the player say something about a blue door, twice.", [beats([
+        merchant("suspicious", "Something about a blue door. You said it twice."), tell("You don't know any blue door. Or do you?"),
+      ], LOST_HINTS)], { question: "Are you coming?" })],
+    },
+    {
+      id: "where_to", hint: "The player asks where they are going.",
+      pattern: /\bwhere (are|do|will|would) (we|you) (go|going|taking me|take me)\b|\bwhere we go(ing)?\b/,
+      replies: [reply("They go to the market in the village, near the church.", [beats([
+        merchant("neutral", "To the village. Near the church there is a market, and in the market there is work."),
+      ], COME_HINTS)], { question: "Are you coming?" })],
+    },
+    {
       id: "bird", hint: "The player shows or mentions the half of a wooden bird from their pocket.",
       pattern: /\b(bird|wooden|toy|my pocket)\b/,
       replies: [reply("The merchant calls the bird a broken toy, but he looks at it a little too long.", [beats([
@@ -94,7 +108,7 @@ export const theStranger: ConversationCard = {
     },
     {
       id: "where", hint: "The player asks where they are, or what year it is.",
-      pattern: /\bwhere (am|are|is)\b|\bwhere i am\b|\bwhat (is )?(this|the) (place|year|country|village|day|date)|\bwhat (place|year|country|day|time|is normandy)\b|\bwhich (country|year|village|place)\b|\bwhen (am|are|is)\b|\bi am lost\b|\bfrance\b|\bthis place\b|\bwoke up\b/,
+      pattern: /\bwhere (am|are|is)\b|\bwhere (i am|we are)\b|\bwhat (is )?(this|the) (place|year|country|village|day|date)|\bwhat (place|year|country|day|time|is normandy)\b|\bwhich (country|year|village|place)\b|\bwhen (am|are|is)\b|\bi am lost\b|\bfrance\b|\bthis place\b|\bwoke up\b/,
       replies: [
         reply("The merchant says this is Normandy and the year is 1451, and wonders if the player hit their head.", [beats([
           merchant("surprised", "Normandy. The year is 1451. Did you hit your head?"),
@@ -118,7 +132,7 @@ export const theStranger: ConversationCard = {
     },
     {
       id: "too_weak", hint: "The player says that they are too weak, hurt or sick for heavy work.",
-      pattern: /\bnot (strong|carry)\b|\b(weak|sick|ill|hurts?)\b|\bmy (arms?|legs?|back|head)\b/, unless: /\bhurt you\b/,
+      pattern: /\bnot (strong|carry)\b|\b(weak|sick|ill|hurts?)\b|\b(my|a bad) (arms?|legs?|back|head)\b/, unless: /\bhurt you\b/,
       replies: [reply("The merchant looks at the player's arms and says that two arms are enough.", [beats([
         tell("He looks you up and down, like a horse in a market."), merchant("neutral", "Two arms, two legs. That's enough."),
       ], JOB_HINTS)], { question: "Are you coming?" })],
@@ -137,7 +151,7 @@ export const theStranger: ConversationCard = {
     },
     {
       id: "pay", hint: "The player asks about the pay.",
-      pattern: /\bhow much\b|\b(will|do|can) you pay\b|\b(pay|money|coins?|salary)\b/,
+      pattern: /\bhow much\b|\b(will|do|can) you pay\b|\b(pay|money|coins?|salary|price)\b/,
       replies: [reply("The merchant says they will talk about money in the village.", [beats([
         merchant("happy", "Still in the mud, and already talking about money. I like that. We do that in the village."),
       ], COME_HINTS)], { question: "Coming?" })],
@@ -185,7 +199,7 @@ export const theStranger: ConversationCard = {
     },
     {
       id: "introduces", hint: "The player says hello, thanks him, or tells their name or where they come from.",
-      pattern: /^(hello|hi|hey|good (morning|day|evening))\b|\bmy name\b|\bi am (from|turkish|not from|a|an)\b|\bi (come|came) from\b|\bnice to meet\b|\bhow are you\b/,
+      pattern: /^(hello|hi|hey|good (morning|day|evening))\b|\bmy name\b|\bi am (from|turkish|not (from|english)|a|an|\w+ from|teacher|student|doctor|engineer|worker|soldier|fine|good|well|strong)\b|\bi (come|came) from\b|\bnice to meet\b|\bhow are you\b/,
       replies: [reply("The merchant nods and tells the player not to say much about themselves here.", [beats([
         merchant("suspicious", "Good morning. Don't tell people here too much about yourself."),
       ], COME_HINTS)], { question: "Now, the work. Yes or no?" })],

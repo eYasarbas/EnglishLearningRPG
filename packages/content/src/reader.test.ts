@@ -195,7 +195,8 @@ describe("the last answers", () => {
   ])("Is Something Wrong: %s", (text, ended) => expect(play("ch1.is_something_wrong", text).ended).toBe(ended));
 
   it.each([
-    ["No, I didn't see it.", "covered"], ["What paper?", "covered"], ["Yes, here is your paper.", "gave"], ["I have it. Take it.", "gave"],
+    ["No, I didn't see it.", "covered"], ["What paper?", null], ["Which paper?", null], ["Yes, here is your paper.", "gave"], ["I have it. Take it.", "gave"],
+    ["Yes, I have it", null], ["I found a letter", null], ["I have it", null],
     ["Why is there a hole in the sack?", "confronted"], ["Is something alive in there?", "confronted"], ["I like the weather", null], ["Yes", null], ["Is it important?", null],
     ["I will not give it to you", "kept"], ["Yes, I saw it but wind took it", "covered"], ["Maybe. What will you give me?", null],
     ["Give me 10 coins and I give you the letter", null], ["I have a question.", null], ["Is this your cart?", null], ["I didn't take it.", "covered"],
