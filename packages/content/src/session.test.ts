@@ -166,7 +166,7 @@ describe("when something goes wrong", () => {
     const game = await GameSession.start(await options(nodeDatabase()));
     const hints = game.turns[0]!.hintStarters;
     expect((await game.say("asdf")).hintStarters).toEqual(hints);
-    expect((await game.say("evet")).hintStarters).toEqual(["Yes."]);
+    expect((await game.say("evet")).hintStarters).toEqual(["Yes.", ...hints].slice(0, 3));
   });
 
   it("records only mistakes that the player made", async () => {
@@ -179,6 +179,20 @@ describe("when something goes wrong", () => {
     const game = await GameSession.start(await options(db, performer));
     await game.say("I has a question");
     expect(db.raw.prepare("SELECT original, topic_id FROM user_mistake").all()).toEqual([{ original: "I has", topic_id: null }]);
+  });
+
+  it("goes on without the model when the player does not want to wait", async () => {
+    const never = (signal: AbortSignal) => new Promise<never>((_resolve, reject) => { signal.addEventListener("abort", () => reject(new Error("stopped"))); });
+    let interpreted = false;
+    const reads: Performer = { interpret: (_, signal) => { interpreted = true; return never(signal); }, narrate: async () => good };
+    const game = await GameSession.start(await options(nodeDatabase(), reads));
+    const answer = game.say("Yes");
+    game.skipModel();
+    expect(await answer).toMatchObject({ source: "authored", playerText: "Yes" });
+    expect([interpreted, game.canContinue]).toEqual([true, true]);
+    // Only that turn was cut short.
+    await game.continueStory();
+    expect(game.turns.at(-1)!.source).toBe("model");
   });
 
   it("stops a running call when the game is closed", async () => {

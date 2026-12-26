@@ -74,7 +74,7 @@ const MESSAGES: Record<ProxyFailure["code"], string> = {
   wrong_server: "Bu adresten beklenmeyen bir cevap geldi. Ayarlardaki sunucu adresini kontrol et.",
   budget_exceeded: "Bütçe sınırına ulaşıldı. Kaydın güvende, sınır yenilenince devam edebilirsin.",
   unauthorized: "Eşleştirme geçersiz. Ayarlardan telefonu yeniden eşleştir.",
-  not_configured: "Sunucunun ayarları eksik ya da API anahtarı geçersiz. README'deki kurulum adımlarına bak.",
+  not_configured: "Sunucunun ayarları eksik, API anahtarı geçersiz ya da API kredisi bitmiş. README'deki kurulum adımlarına bak.",
   invalid_request: "Sunucu isteği kabul etmedi. Uygulama ile sunucu sürümü farklı olabilir.",
   model_failed: "Cevap işlenemedi. Yazdığın duruyor, yeniden gönderebilirsin.",
 };

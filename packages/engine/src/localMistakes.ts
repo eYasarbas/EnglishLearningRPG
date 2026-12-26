@@ -11,6 +11,11 @@ interface Pattern {
 /** A helper verb or a question word before the subject changes the right form: "Am I looking...?", "What am I doing?" */
 const NO_HELPER = "(?<!\\b(?:am|is|are|was|were|do|does|did|can|could|will|would|should|may|might|must|have|has|had|let|make|if|and|when|what|why|where|who|how|only)\\s)";
 const ING = "looking|working|going|coming|trying|asking|waiting|carrying|feeling|talking|joking|leaving|thinking|doing|living|running|standing|sleeping|freezing|starving|dying|kidding|lying|sitting|walking|listening|getting|telling|speaking|searching";
+const ING_FORM: Record<string, string> = {
+  look: "looking", search: "searching", wait: "waiting", go: "going", try: "trying", talk: "talking", work: "working", carry: "carrying",
+};
+/** The start of a sentence, where a question word asks. "Tell me what I'm doing" is right as it is. */
+const START = "(?<=^\\s*|[.!?]\\s*|\\b(?:hello|hi|hey|sorry|ok|yes|no|please),?\\s+)";
 const BASE: Record<string, string> = {
   wanted: "want", went: "go", saw: "see", knew: "know", said: "say", asked: "ask", took: "take", came: "come",
   had: "have", did: "do", heard: "hear", understood: "understand", told: "tell", stole: "steal", made: "make",
@@ -29,7 +34,7 @@ const lower = (s: string | undefined) => (s ?? "").toLowerCase();
 /** Only mistakes that are wrong in every sentence they can appear in. Silence is better than a false correction. */
 const PATTERNS: Pattern[] = [
   {
-    find: re(`\\b(what|why|where|who|how)\\s+I(?:['’]?m|\\s+am)?\\s+(${ING})\\b(?=[^.!?]*\\?|\\s+here\\s*$|\\s*$)`),
+    find: re(`${START}(what|why|where|who|how)\\s+I(?:['’]?m|\\s+am)?\\s+(${ING})\\b(?=[^.!?]*\\?|\\s+here\\s*$|\\s*$)`),
     fix: (m) => `${m[1]} am I ${m[2]}`, topicId: "question_words", noteTr: "Soruda am özneden önce gelir.",
   },
   {
@@ -53,7 +58,7 @@ const PATTERNS: Pattern[] = [
     fix: (m) => `does ${lower(m[1])} ${lower(m[2])}`, topicId: "present_simple", noteTr: "He, she ve it ile soruda does kullanılır.",
   },
   {
-    find: re(`(?<=^|[.!?,]\\s*|\\bbecause\\s)(he|she)\\s+(${list(S_FORM)})\\b`),
+    find: re(`(?<=^|[.!?,]\\s*|\\bbecause\\s)(he|she)\\s+(${list(S_FORM)})\\b(?![^.!?]*\\b(?:yesterday|last|ago|before)\\b)`),
     fix: (m) => `${lower(m[1])} ${S_FORM[lower(m[2])]}`, topicId: "present_simple", noteTr: "He ve she ile fiile -s gelir.",
   },
   {
@@ -67,10 +72,10 @@ const PATTERNS: Pattern[] = [
   {
     find: /(?<=^|[.!?]\s*)where\s+I\s+am\s*(?=\?|$)/i, fix: () => "where am I", topicId: "question_words", noteTr: "Soruda am özneden önce gelir.",
   },
-  { find: /\bhow\s+(?:much|many)\s+(heavy|far|big|long)\b/i, fix: (m) => `how ${lower(m[1])}`, topicId: "question_words", noteTr: "Sıfat doğrudan how ile sorulur." },
+  { find: /\bhow\s+(?:much|many)\s+(heavy|far|big|long)\b(?=\s*(?:[?.!,]|$)|\s+(?:is|are|it|they|the)\b)/i, fix: (m) => `how ${lower(m[1])}`, topicId: "question_words", noteTr: "Sıfat doğrudan how ile sorulur." },
   { find: /\bhow\s+many\s+money\b/i, fix: () => "how much money", topicId: "question_words", noteTr: "Money sayılmaz, how much ile sorulur." },
   {
-    find: /\bI\s+no\s+(want|understand|know|like|have)\b/i,
+    find: re(`${NO_HELPER}\\bI\\s+not?\\s+(want|understand|know|like|have|need|remember|see|think)\\b`),
     fix: (m) => `I don't ${lower(m[1])}`, topicId: "present_simple", noteTr: "Olumsuzda fiilden önce don't gelir.",
   },
   {
@@ -91,7 +96,30 @@ const PATTERNS: Pattern[] = [
   },
   {
     find: /\b(two|three|four|five|six|seven|eight|nine|ten|[2-9]|\d{2,})\s+(silver\s+)?(coin|sack)\b(?=\s*(?:[.,!?]|$)|\s+(?:for|because|becouse|becaus|becuase|and|or|please|is|are|now|more|to|but|if|per|each|in|from|not)\b)/i,
-    fix: (m) => `${m[1]} ${m[2] ?? ""}${m[3]}s`, topicId: null, noteTr: "Birden çok şeyde -s gerekir.",
+    fix: (m) => `${m[1]} ${m[2] ?? ""}${m[3]}s`, topicId: null, noteTr: "Birden fazlaysa sonuna -s gelir.",
+  },
+  {
+    find: re(`\\bI(?:['’]?m|\\s+am)\\s+(${list(ING_FORM)})\\b`),
+    fix: (m) => `I'm ${ING_FORM[lower(m[1])]}`, topicId: "present_continuous", noteTr: "Am'den sonra gelen fiil -ing alır.",
+  },
+  {
+    find: /\b(sacks?|it|that|one|something)\s+(is|are)\s+move\b/i,
+    fix: (m) => `${m[1]} ${lower(m[2])} moving`, topicId: "present_continuous", noteTr: "Is ya da are'dan sonra gelen fiil -ing alır.",
+  },
+  {
+    find: /\ba\s+work\b(?=\s*(?:[.,!?]|$)|\s+(?:and|but|because|for|to|here|now|today)\b)/i,
+    fix: () => "a job", topicId: null, noteTr: "Work önüne a almaz. A job ya da yalnızca work denir.",
+  },
+  {
+    find: re(`${START}(how\\s+(?:far|heavy|long|big|old|much|many)|where|what|who)\\s+(it|he|she|this|that|they|you)\\s+(is|are)\\s*(?=\\?|$)`),
+    fix: (m) => `${m[1]} ${lower(m[3])} ${lower(m[2])}`, topicId: "question_words", noteTr: "Soruda is ve are özneden önce gelir.",
+  },
+  {
+    find: re(`${START}you\\s+have\\b(?=[^.!?]*\\?)`), fix: () => "do you have", topicId: "present_simple", noteTr: "Soru do ile başlar.",
+  },
+  {
+    find: re(`(?<=^\\s*|[.!?,]\\s*|\\bbecause\\s+)((?:the|these|those|your)\\s+)sacks\\s+((?:very|too|so)\\s+)(heavy|big)\\b`),
+    fix: (m) => `${lower(m[1])}sacks are ${lower(m[2])}${lower(m[3])}`, topicId: "to_be", noteTr: "Sıfattan önce are gerekir.",
   },
   {
     find: re(`\\b(${list(SHORT)})\\b`), fix: (m) => SHORT[lower(m[1])]!, topicId: null, noteTr: "Kısaltmada kesme işareti gerekir.",

@@ -72,5 +72,5 @@ export function useGame(world: World, settings: Settings, startOver: boolean) {
     void open(startOver);
   }, [open, startOver]);
 
-  return { game, busy, error, run, open };
+  return { game, busy, error, run, open, skipModel: () => live?.session.skipModel() };
 }

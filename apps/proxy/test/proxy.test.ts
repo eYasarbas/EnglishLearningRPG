@@ -160,11 +160,21 @@ describe("budget", () => {
 
   it("says that the setup is wrong when the provider rejects the key, and logs only the status", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    for (const [status, seen] of [[401, 503], [403, 503], [404, 503], [529, 502]] as const) {
+    for (const [status, seen] of [[400, 503], [401, 503], [402, 503], [403, 503], [404, 503], [529, 502]] as const) {
       const { post, pair } = setup({}, null, new NotBilled(status));
       expect((await post("/v1/narrate", narrateBody(), await pair())).status).toBe(seen);
       expect(logged).toHaveBeenLastCalledWith("proxy_error", `NotBilled_${status}`);
     }
+    logged.mockRestore();
+  });
+
+  it("still gives a paid answer when it cannot be booked", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { post, pair, s } = setup();
+    const token = await pair();
+    s.usage.settle = () => Promise.reject(new Error("D1 is down"));
+    expect((await post("/v1/narrate", narrateBody(), token)).status).toBe(200);
+    expect((await s.usage.spent(s.now())).todayUsd).toBeGreaterThan(0);
     logged.mockRestore();
   });
 

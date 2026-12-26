@@ -3,7 +3,7 @@ import type {
 } from "@rpg/contracts";
 import { buildNarrateRequest, findNarrationProblem } from "./narration";
 import { isUnfinished, readLocally } from "./localReader";
-import { resolve } from "./resolve";
+import { openTopics, resolve } from "./resolve";
 import type { PlayerAction } from "./resolve";
 import { pickNextCard, pickOpening } from "./selector";
 import { applyEvents, initialState, RuleError } from "./state";
@@ -58,6 +58,8 @@ export interface SessionOptions {
 export class GameSession {
   private running: Promise<unknown> | null = null;
   private readonly stop = new AbortController();
+  /** Stops only the model calls of the running turn. */
+  private calls = new AbortController();
   /** Kept so that sending the same text again repeats the same request instead of paying twice. */
   private question: { text: string; requestId: string } | null = null;
 
@@ -101,9 +103,14 @@ export class GameSession {
   async idle(): Promise<void> {
     await this.running?.catch(() => undefined);
   }
+  /** The player does not want to wait for the model. The running turn goes on with the hand-written text. */
+  skipModel(): void {
+    this.calls.abort();
+  }
   /** A closed session writes nothing more. Call it before starting over. */
   async close(): Promise<void> {
     this.stop.abort();
+    this.calls.abort();
     await this.idle();
   }
   /** Takes over new settings between turns. */
@@ -137,18 +144,22 @@ export class GameSession {
       const { world, newId, grammarTopicIds } = this.options;
       const performer = mode === "offline" ? null : this.options.performer;
       const playerText = text.trim();
-      const topics = "topics" in card ? card.topics : [];
+      const topics = openTopics(card, this.current);
       if (isUnfinished(playerText, this.log.at(-1)?.hintStarters ?? [])) {
         return this.act(card, { kind: "unfinished" }, playerText, null, mode);
       }
       if (this.question?.text !== playerText) this.question = { text: playerText, requestId: newId() };
+      const locally = () => readLocally(playerText, { topics, offer: this.currentOffer, phrases: world.phrases });
       const reading = performer
         ? await performer.interpret({
             requestId: this.question.requestId, worldId: world.id, situation: card.situation,
             lastLine: this.recentLines().at(-1) ?? "", currentOffer: this.currentOffer, playerText, grammarTopicIds,
             topics: topics.map(({ id, hint }) => ({ id, hint })),
-          }, this.stop.signal)
-        : readLocally(playerText, { topics, offer: this.currentOffer, phrases: world.phrases });
+          }, this.calls.signal).catch((error: unknown) => {
+            if (!this.calls.signal.aborted || this.stop.signal.aborted) throw error;
+            return locally();
+          })
+        : locally();
       const language = {
         ...reading.language,
         // Later lessons build on these, so a mistake the player never made is dropped.
@@ -217,12 +228,12 @@ export class GameSession {
     const performer = card && mode === "normal" && !turn.tappedLineId ? this.options.performer : null;
     let told: NarrateResponse | null = null;
     let problem: string | null = null;
-    for (let attempt = 0; card && performer && !told && !this.stop.signal.aborted && attempt < 2; attempt++) {
+    for (let attempt = 0; card && performer && !told && !this.calls.signal.aborted && attempt < 2; attempt++) {
       try {
         const answer = await performer.narrate(buildNarrateRequest(world, this.current, card, {
           requestId: `${turn.id}:${attempt}`, level, outcome: turn.outcome, previousProblem: problem,
           recentLines: this.recentLines(), playerText: turn.playerText,
-        }), this.stop.signal);
+        }), this.calls.signal);
         problem = findNarrationProblem(world, this.current, card, turn.outcome, turn.playerText, level, answer);
         if (!problem) told = answer;
       } catch {
@@ -231,10 +242,12 @@ export class GameSession {
     }
     // When he only asks again, the hints of the open question still fit.
     const before = this.log.filter((t) => t.id !== turn.id && t.cardId === turn.cardId).at(-1)?.hintStarters ?? [];
+    const hints = told?.hintStarters ?? turn.fallback.hintStarters ?? before;
     const finished: Turn = {
       ...turn,
       beats: told?.beats ?? turn.fallback.beats,
-      hintStarters: (told?.hintStarters ?? turn.fallback.hintStarters ?? before).slice(0, 3),
+      // A single hint is a translation of what the player tried to say. The other hints stay beside it.
+      hintStarters: [...new Set(hints.length === 1 ? [...hints, ...before] : hints)].slice(0, 3),
       source: told ? "model" : "authored",
     };
     // The result is saved already. Without its text it is told again on the next start.
@@ -264,6 +277,8 @@ export class GameSession {
   /** A double tap must not play two turns. */
   private async exclusive<T>(work: () => Promise<T>): Promise<T> {
     if (this.running) throw new RuleError("a turn is already running");
+    this.calls = new AbortController();
+    if (this.stop.signal.aborted) this.calls.abort();
     const run = work();
     this.running = run;
     try { return await run; } finally { this.running = null; }

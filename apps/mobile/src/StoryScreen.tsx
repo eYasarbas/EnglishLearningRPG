@@ -1,4 +1,4 @@
-import { allHold } from "@rpg/engine";
+import { allHold, askedWord } from "@rpg/engine";
 import type { GameSession, World } from "@rpg/engine";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -12,6 +12,7 @@ import type { Settings } from "./settings";
 import { BeatText, PlayerLine, Words } from "./StoryText";
 import type { OnWord } from "./StoryText";
 import { color, TOUCH } from "./theme";
+import { readNote, writeNote } from "./platform/storage";
 import { Button, Header } from "./ui";
 import { usePlace } from "./usePlace";
 import { useGame } from "./useGame";
@@ -19,6 +20,9 @@ import { useGame } from "./useGame";
 const SLOTS = { morning: "sabah", noon: "öğle", evening: "akşam" };
 /** Absorbs a tap that was meant for the text and lands on the button that replaced it. */
 const SETTLE_MS = 350;
+const LONG_WAIT_MS = 15_000;
+/** Set once the player has found out that words can be tapped. */
+const KNOWS_WORDS = "words.v1";
 
 export function StoryScreen({ world, settings, startOver, onBack, onStartOver }: {
   world: World;
@@ -28,13 +32,15 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
   onStartOver: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { game, busy, error, run, open } = useGame(world, settings, startOver);
+  const { game, busy, error, run, open, skipModel } = useGame(world, settings, startOver);
   /** The last answer could not be read by the model. */
   const [failed, setFailed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [word, setWord] = useState<{ word: string; meaning: string } | null>(null);
   const [showPast, setShowPast] = useState(false);
+  const [knowsWords, setKnowsWords] = useState(() => readNote(KNOWS_WORDS) !== null);
   const keyboard = useKeyboard();
+  const longWait = useLongWait(busy);
   const scroll = useRef<ScrollViewInstance>(null);
   const lastReveal = useRef(0);
 
@@ -67,18 +73,42 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
   const say = async (text: string, mode: "normal" | "offline" = "normal") => {
     if (!game || busy || !text) return;
     setWord(null);
+    // A question about a word is answered on the spot and is no turn.
+    const asked = askedWord(text);
+    if (asked && Object.hasOwn(world.glossary, asked)) {
+      setWord({ word: asked, meaning: world.glossary[asked]! });
+      setPlace({ draft: "" });
+      return;
+    }
     const done = await run(() => game.say(text, mode));
     if (done === null) return;
     setFailed(!done);
     if (done) Keyboard.dismiss();
   };
-  const onWord = useCallback<OnWord>((w, meaning) => setWord({ word: w, meaning }), []);
+  const onWord = useCallback<OnWord>((w, meaning) => {
+    setWord({ word: w, meaning });
+    setKnowsWords(true);
+    writeNote(KNOWS_WORDS, "1");
+  }, []);
 
   // New text comes into view from its first line. What stands below it can be reached by scrolling.
   const lastBeat = useRef(0);
   const showNewText = (animated: boolean) => (reading || game?.chapterOver
     ? scroll.current?.scrollTo({ y: lastBeat.current, animated })
     : scroll.current?.scrollToEnd({ animated }));
+  // The keyboard makes the text area smaller a moment after it reports itself.
+  useEffect(() => {
+    const timer = setTimeout(() => showNewText(true), 200);
+    return () => clearTimeout(timer);
+  }, [keyboard]);
+
+  /** Heights of the scrolling text. Says if something waits below. */
+  const view = useRef({ top: 0, height: 0, content: 0 });
+  const [moreBelow, setMoreBelow] = useState(false);
+  const measure = (part: Partial<typeof view.current>) => {
+    const { top, height, content } = Object.assign(view.current, part);
+    setMoreBelow(content - top - height > 24);
+  };
 
   const sceneStart = game ? game.turns.findLastIndex((t) => t.cardId === card?.id && !t.tappedLineId) : 0;
   const tried = game?.turns.slice(sceneStart).map((t) => t.tappedLineId) ?? [];
@@ -105,12 +135,17 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
       <View style={[styles.panel, { paddingBottom: 12 + (keyboard ? 0 : insets.bottom) }]}>
         <ScrollView
           ref={scroll} style={styles.story} keyboardShouldPersistTaps="handled" persistentScrollbar
-          onContentSizeChange={() => showNewText(true)} onLayout={() => showNewText(false)}
+          onContentSizeChange={(_, content) => { measure({ content }); showNewText(true); }}
+          onLayout={(e) => { measure({ height: e.nativeEvent.layout.height }); showNewText(false); }}
+          onScroll={(e) => measure({ top: e.nativeEvent.contentOffset.y })} scrollEventThrottle={100}
         >
           <Pressable style={styles.beats} onPress={next} accessible={false}>
-            {turn?.playerText && <PlayerLine turn={turn} size={settings.textSize} />}
+            {turn?.playerText && <PlayerLine world={world} turn={turn} size={settings.textSize} />}
             {beats.slice(0, shown).map((beat, i) => (
-              <View key={`${turn!.id}-${i}`} onLayout={i === shown - 1 ? (e) => { lastBeat.current = e.nativeEvent.layout.y; } : undefined}>
+              <View key={`${turn!.id}-${i}`} onLayout={i === shown - 1 ? (e) => {
+                lastBeat.current = e.nativeEvent.layout.y;
+                if (reading || game?.chapterOver) showNewText(false);
+              } : undefined}>
                 <BeatText world={world} beat={beat} size={settings.textSize} past={i < shown - 1} onWord={onWord} />
               </View>
             ))}
@@ -120,6 +155,11 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
             {game?.chapterOver && allShown && <TheEnd world={world} game={game} />}
           </Pressable>
         </ScrollView>
+        {moreBelow && (reading || (game?.chapterOver && allShown)) && (
+          <Pressable style={styles.more} accessibilityRole="button" onPress={() => scroll.current?.scrollToEnd({ animated: true })}>
+            <Text style={styles.moreText}>Devamı aşağıda ▾</Text>
+          </Pressable>
+        )}
 
         {word && (
           <Pressable style={styles.word} onPress={() => setWord(null)} accessibilityLiveRegion="polite">
@@ -134,9 +174,10 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
           <View style={styles.wait}>
             <ActivityIndicator color={color.gold} />
             <Text style={styles.hint}>{game ? "Karşındaki düşünüyor" : "Hikâye açılıyor"}</Text>
+            {longWait && settings.proxy && <Button label="Beklemeden devam et" kind="quiet" onPress={skipModel} />}
           </View>
         ) : !game || !turn ? (
-          <Button label="Yeniden dene" onPress={() => void open(false)} />
+          <Button label="Yeniden dene" onPress={() => void open(startOver)} />
         ) : !allShown ? (
           <Pressable onPress={next} style={styles.wait} accessibilityRole="button">
             <Text style={styles.hint}>Devam etmek için dokun</Text>
@@ -162,6 +203,9 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
             onDraft={(text) => setPlace({ draft: text })} onSay={(text) => settled(() => void say(text))()}
           />
         )}
+        {!knowsWords && !busy && game?.turns.length === 1 && (
+          <Text style={styles.note}>Altı çizili kelimeye dokun, anlamını gör.</Text>
+        )}
         {allShown && !busy && settings.proxy && turn?.source === "authored" && !turn.tappedLineId && (
           <Text style={styles.note}>Model cevap vermedi, hazır metin gösterildi.</Text>
         )}
@@ -169,6 +213,18 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
       {game && <Past world={world} game={game} size={settings.textSize} visible={showPast} onClose={() => setShowPast(false)} />}
     </KeyboardAvoidingView>
   );
+}
+
+/** True when the work has been running for a while. */
+function useLongWait(busy: boolean): boolean {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    setLong(false);
+    if (!busy) return;
+    const timer = setTimeout(() => setLong(true), LONG_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [busy]);
+  return long;
 }
 
 function useKeyboard(): boolean {
@@ -208,7 +264,7 @@ function Past({ world, game, size, visible, onClose }: {
             return (
               <View key={t.id} style={styles.pastTurn}>
                 {starts && card && <Text style={styles.pastScene} accessibilityRole="header">{card.title}</Text>}
-                {t.playerText && <PlayerLine turn={t} size={size} />}
+                {t.playerText && <PlayerLine world={world} turn={t} size={size} />}
                 {t.tappedLineId && (
                   <Text style={[styles.pastChoice, { fontSize: size - 2 }]}>Seçtiğin satır: {paper?.lines.find((l) => l.id === t.tappedLineId)?.text}</Text>
                 )}
@@ -268,7 +324,9 @@ const styles = StyleSheet.create({
   },
   story: { flexGrow: 0, flexShrink: 1, minHeight: 110 },
   beats: { gap: 12, minHeight: 110 },
-  wait: { minHeight: TOUCH, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center" },
+  more: { alignItems: "center", marginTop: -6 },
+  moreText: { color: color.gold, fontSize: 14, paddingVertical: 4 },
+  wait: { minHeight: TOUCH, flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "center" },
   hint: { color: color.muted, fontSize: 15 },
   note: { color: color.muted, fontSize: 13, textAlign: "center" },
   next: { color: color.text, fontSize: 15 },

@@ -84,6 +84,8 @@ export interface Topic {
   hint: string;
   /** Finds the topic without a model. Matched against lowercase text without contractions. */
   pattern: RegExp;
+  /** Fits only after he has answered this other topic in the same scene. */
+  after?: string;
   /** The topic does not fit when this is found too. */
   unless?: RegExp;
   /** "leverage" makes the topic count as a reason in a negotiation. */

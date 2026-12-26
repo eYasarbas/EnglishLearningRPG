@@ -26,9 +26,11 @@ export const BeatText = memo(function BeatText({ world, beat, size, past, onWord
 
 /** Words with a known meaning can be tapped. */
 export function Words({ world, text, onWord }: { world: World; text: string; onWord: OnWord }) {
-  return text.split(/([A-Za-z]+)/).map((part, i) => {
-    const key = part.toLowerCase();
-    const meaning = Object.hasOwn(world.glossary, key) ? world.glossary[key] : undefined;
+  return text.split(/([A-Za-z]+(?:['’][a-z]+)?)/).map((part, i) => {
+    const word = part.toLowerCase().replace("’", "'");
+    // "merchant's" means the same as "merchant".
+    const key = [word, word.split("'")[0]!].find((k) => Object.hasOwn(world.glossary, k));
+    const meaning = key && world.glossary[key];
     if (!meaning) return part;
     return (
       <Text key={i} style={styles.word} onPress={() => onWord(part, meaning)} accessibilityHint="Türkçesini gösterir">{part}</Text>
@@ -36,7 +38,7 @@ export function Words({ world, text, onWord }: { world: World; text: string; onW
   });
 }
 
-export function PlayerLine({ turn, size }: { turn: Turn; size: number }) {
+export function PlayerLine({ world, turn, size }: { world: World; turn: Turn; size: number }) {
   const { corrected, issues } = turn.language ?? { corrected: null, issues: [] };
   return (
     <View style={styles.player}>
@@ -51,6 +53,9 @@ export function PlayerLine({ turn, size }: { turn: Turn; size: number }) {
               </Text>
             ))}
         </Text>
+      )}
+      {!corrected && turn.outcome === world.notEnglish.outcome && (
+        <Text style={[styles.correction, { fontSize: size - 4 }]}>Kısa bir İngilizce cümle dene.</Text>
       )}
     </View>
   );

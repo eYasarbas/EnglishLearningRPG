@@ -96,8 +96,8 @@ export function createApp(services: (env: unknown) => Services) {
   app.onError((error) => {
     // The message can hold player text or provider details, so only the type and the status are logged.
     console.error("proxy_error", error.name);
-    // The key is wrong or may not use this model. Sending the answer again would not help.
-    if (error instanceof NotBilled && [401, 403, 404].includes(error.status)) return fail("not_configured");
+    // The key is wrong, may not use this model, or has no credit left (400 or 402). Sending the answer again would not help.
+    if (error instanceof NotBilled && [400, 401, 402, 403, 404].includes(error.status)) return fail("not_configured");
     return fail("model_failed");
   });
   app.notFound(() => fail("invalid_request"));
@@ -142,7 +142,10 @@ async function run<T extends z.ZodType>(
     throw error;
   }
   const response = answer.value === null ? null : JSON.stringify(answer.value);
-  await usage.settle(id, call.model, answer.tokens, response);
+  // The answer is paid. If it cannot be booked, the reservation stays and the player still gets it.
+  await usage.settle(id, call.model, answer.tokens, response).catch((error: unknown) => {
+    console.error("settle_failed", error instanceof Error ? error.name : "unknown");
+  });
   return response === null
     ? fail("model_failed")
     : new Response(response, { headers: { "content-type": "application/json" } });

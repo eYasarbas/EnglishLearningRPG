@@ -1,7 +1,7 @@
 import type { InterpretResponse } from "@rpg/contracts";
 import type {
   ConversationCard, DocumentCard, GameEvent, GameState, NegotiationCard,
-  NegotiationMove, Reply, Resolution, SceneCard, World,
+  NegotiationMove, Reply, Resolution, SceneCard, Topic, World,
 } from "./types";
 import { RuleError } from "./state";
 
@@ -12,6 +12,10 @@ export type PlayerAction =
   | { kind: "tap_line"; lineId: string };
 
 type TalkCard = ConversationCard | NegotiationCard;
+
+/** The topics that make sense at this moment. The first ones win. */
+export const openTopics = (card: SceneCard, state: GameState): Topic[] =>
+  ("topics" in card ? card.topics.filter((t) => !t.after || state.scene?.vars[`topic.${t.after}`]) : []);
 
 export function resolve(world: World, state: GameState, card: SceneCard, action: PlayerAction): Resolution {
   if (state.scene?.cardId !== card.id) throw new RuleError(`scene ${card.id} is not open`);
@@ -56,8 +60,8 @@ class SceneVars {
   }
 
   /** Uses the texts of a reply in turn. "id" must stay the same for the same reply. */
-  reply(card: SceneCard, id: string, reply: Reply, offer?: number): Resolution {
-    const used = this.get(`said.${id}`);
+  reply(card: SceneCard, id: string, reply: Reply, offer?: number, first = 0): Resolution {
+    const used = this.get(`said.${id}`, first);
     this.set(`said.${id}`, used + 1);
     const says = reply.says[used % reply.says.length]!;
     const { question } = reply;
@@ -78,6 +82,11 @@ class SceneVars {
       },
       ended: reply.ends ?? null,
     };
+  }
+
+  /** How many things he has already answered. */
+  get answered(): number {
+    return Object.entries(this.vars).reduce((sum, [key, n]) => (key.startsWith("topic.") ? sum + n : sum), 0);
   }
 
   /** The next answer about a topic, or null when there is nothing new to say about it. Counts only when used. */
@@ -114,7 +123,9 @@ function resolveConversation(scene: SceneVars, card: ConversationCard, reading: 
   if (!reaction) throw new RuleError(`${card.id} has no catch-all reaction`);
 
   if (reaction.ends) {
-    return withAnswer(scene.reply(card, reaction.id, reaction), reading.intent === "accept" ? topic?.reply : null);
+    // An ending is heard once, so its text depends on how long they talked.
+    const talked = Math.min(scene.answered, reaction.says.length - 1);
+    return withAnswer(scene.reply(card, reaction.id, reaction, undefined, talked), reading.intent === "accept" ? topic?.reply : null);
   }
   const general = !reaction.when || reaction.when.intents?.includes("ask");
   if (general && topic?.reply) {

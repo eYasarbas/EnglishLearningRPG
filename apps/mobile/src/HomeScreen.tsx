@@ -52,8 +52,9 @@ export function HomeScreen({ world, onPlay, onSettings }: {
           {saved && !finished && confirming && (
             <>
               <Text style={styles.text}>Baştan başlarsan şimdiki hikâyene geri dönemezsin.</Text>
-              <Button label="Baştan başla" onPress={() => onPlay(true)} />
-              <Button label="Vazgeç" kind="quiet" onPress={() => setConfirming(false)} />
+              {/* Stands where "Baştan başla" was, so a double tap cancels instead of deleting the save. */}
+              <Button label="Vazgeç" onPress={() => setConfirming(false)} />
+              <Button label="Baştan başla" kind="quiet" onPress={() => onPlay(true)} />
             </>
           )}
         </View>
