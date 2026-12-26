@@ -290,7 +290,7 @@ describe("corrections without a model", () => {
     "This is a three coin job.", "I have a 5 years old son", "One of the sacks is moving.", "What is in the sacks is my business.",
     "I want him to stay and he wants money", "When I am tired, I sleep.", "There are a lot of sacks.", "I want to help.",
     "Can you tell me what I'm doing here?", "That is why I am asking", "Do you know who I am working for?", "How many heavy sacks?", "He come yesterday",
-    "I know how far it is.", "You have a good horse.", "You have a horse, right?", "He is a bad man.", "It is a work of art.", "I am going.", "This is poor man's bread.", "I need help.",
+    "I know how far it is.", "You have a good horse.", "You have a horse, right?", "He is a bad man.", "It is a work of art.", "I am going.", "This is poor man's bread.", "I need help.", "I'm not like you.",
   ])("leaves alone: %s", (text) => expect(findMistakes(text).issues).toEqual([]));
 });
 
@@ -303,6 +303,7 @@ describe("finishing the game's own hints", () => {
     "Yes, I'm looking for my home", "Yes, I'm lost. Where am I?", "Yes, I want to go home", "Yes, I'm looking for my family",
     "Yes, I'm looking for a doctor", "Yes, I need help", "Yes, I have a question", "Ok, is it dangerous?",
     "If I take the job, how much?", "I take it back", "I was looking for work but now I want to go home",
+    "Yes, I want to know more", "Yes, I don't know where I am", "Yes, please help me", "No, I don't have a job",
   ])("is no yes to the work: %s", (text) => expect(stranger(text).ended).toBeNull());
 
   it("explains the danger of English when asked about it", () => {
@@ -311,7 +312,7 @@ describe("finishing the game's own hints", () => {
 
   it.each(["I can't carry them, they are too heavy", "I can't carry the sacks", "I can't, it's too heavy"])("asks for more, and does not leave: %s", (text) =>
     expect(deal(text)).toMatchObject({ ended: null, offer: 4 }));
-  it.each(["Ok, I have a question", "Ok, one question", "Okay, I have one condition", "Ok, I'm listening", "OK, but no tricks"])("is no deal yet: %s", (text) =>
+  it.each(["Ok, I have a question", "Ok, one question", "Okay, I have one condition", "Ok, I'm listening", "OK, but no tricks", "Ok let me see"])("is no deal yet: %s", (text) =>
     expect(deal(text).ended).toBeNull());
   it.each(["3 coins? Yes.", "Very good", "I like it, 3 coins", "My answer is yes", "Ok, no problem"])("is a deal: %s", (text) =>
     expect(deal(text).ended).toBe("agreed"));
@@ -325,17 +326,18 @@ describe("finishing the game's own hints", () => {
   it.each([
     "No, nothing. I'm reading the list", "No, the list is fine", "I don't think anything is wrong", "Here is your list",
     "Yes, let's go", "Yes, I can carry them", "I'm not afraid", "No, I don't have a problem", "I don't understand the list",
+    "I won't open the sack", "No, nothing. I'm afraid of rats", "No, nothing. I'm thinking about the money",
   ])("hides it: %s", (text) => expect(wrong(text).ended).toBe("covered"));
   it.each(["Yes, I don't understand", "Is there a problem?", "The road is strange"])("does not end on: %s", (text) => expect(wrong(text).ended).toBeNull());
-  it.each(["Yes", "Yes, there is.", "The list is strange", "There is a problem with the list", "No, but why does a sack need water?", "No. Who is in the sack?", "What was that?"])(
+  it.each(["Yes", "Yes, there is.", "The list is strange", "There is a problem with the list", "No, but why does a sack need water?", "No. Who is in the sack?", "What was that?", "No. The list is strange", "No, I can read", "I don't understand the list. Why does grain need water?"])(
     "says it openly: %s", (text) => expect(wrong(text).ended).toBe("confronted"));
 
-  it.each(["No, I want more", "No, I want 5", "No, 3", "No, give me more", "Two? No", "It's not enough", "Two is not enough", "Too little", "Thanks", "I need the money"])(
+  it.each(["No, I want more", "No, I want 5", "No, 3", "No, give me more", "Two? No", "It's not enough", "Two is not enough", "Too little", "Thanks", "I need the money", "No, I want a better price", "No, I want food", "No, that's a bad price"])(
     "goes on bargaining for the letter: %s", (text) => {
       expect(back("How much?", text).ended).toBeNull();
       expect(back("How much?", text, "Yes").ended).toBe("sold");
     });
-  it.each(["ok take", "take", "I'll take the two coins", "I accept your offer", "Two coins is good, I need the money", "Two is enough", "ok 2"])(
+  it.each(["ok take", "take", "I'll take the two coins", "I accept your offer", "Two coins is good, I need the money", "Two is enough", "ok 2", "Of course", "OK, here you go", "Two coins? Ok", "I'll sell it to you"])(
     "sells the letter: %s", (text) => expect(back("How much?", text).ended).toBe("sold"));
   it("lets the player keep the letter after his last word", () => {
     expect(back("How much?", "No, I want five", "No, I want four", "No, I want three").ended).toBe("kept");
@@ -344,6 +346,9 @@ describe("finishing the game's own hints", () => {
   it("hears if the player can read", () => {
     expect(back("Why do you want it?", "No, I can't")).toMatchObject({ ended: null, said: expect.stringContaining("don't read") as string });
     expect(back("Why do you want it?", "Yes, I can").ended).toBe("confronted");
+    // "I can" answers his last question, not an older one.
+    expect(back("Why do you want it?", "How much?", "Yes, I can").ended).toBeNull();
+    expect(back("I don't think it is yours").ended).toBeNull();
   });
 
   it("reads a long, senseless answer quickly", () => {

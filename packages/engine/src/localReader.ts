@@ -129,7 +129,7 @@ const WISH_TO_WORK = [
   new RegExp(`\\bi (?:${NOT}\\w+ )?(?:want|need|would like|would love|am want)(?: go with you| come| ${JOB}\\b)`),
   /\bi (?:(?:am|was) )?(?:look|looking|search|searching)(?: for)? (?:a |an |any |some |new )*(?:job|work)\b/,
   new RegExp(`\\bi (?:will|can|shall|could|would|must) (?:${NOT}\\w+ )?${DO_JOB}`),
-  /\bi (?:will |can )?do anything\b|\bi (?:take|accept) (?:it(?! back)|(?:the|this|your) (?:job|work|offer))\b|\bi would love to$|\bi am (?:ready|interested|coming)\b|\bi (?:am )?(?:come|coming|go|going|follow|following)(?: with)? you\b|\bi come$|\bi (?:came|am) here for (?:the )?(?:work|job)\b/,
+  /\bi (?:will |can )?do anything\b|\bi (?:take|accept) (?:it(?! (?:back|you))|(?:the|this|your) (?:job|work|offer))\b|\bi would love to$|\bi am (?:ready|interested|coming)\b|\bi (?:am )?(?:come|coming|go|going|follow|following)(?: with)? you\b|\bi come$|\bi (?:came|am) here for (?:the )?(?:work|job)\b/,
   /^(?:please |just |first )*(?:take me with|give me (?:a |the |some |this |your )*(?:job|work)|lead the way|show me the way|let us (?:go|do|start|shake|work|carry))\b|\bshake hands\b/,
 ];
 const MAY_I = /^(?:please )?(?:(?:can|may|could) i (?:come|go|work|help)(?: with| for)?(?: you)?|(?:do you have|is there) (?:a |any |some )?(?:job|work)(?: for me)?)$/;
@@ -149,11 +149,12 @@ const NO_WORK = [
 const NO = /^(?:no|nope|nah|never|absolutely not|of course not|not at all)(?: (?:sir|no|sorry|man|my friend|not))*$/;
 /** "No I am tired" is a no and a sentence. "No money" is not. */
 const NO_FIRST = /^(?:no|nope|nah) (?=(?:i|you|it|that|this|he|she|we|they|but|sorry|where|who|what|why|how|the|wait|please|let|give|because|my|your|can|do|are|is|am|\d+|two|three|four|five|six|seven|eight|nine|ten)\b)/;
-const BUT_NO = /\b(but|however) (i (say|think|am sorry) )?(no|not|never)\b(?! (?:tricks|games|lies|problems?|for free|alone|too|all day)\b)|\bbut (?:now )?i (must|have to|need to|want to|am going to|will) (go|stay|leave|find)\b|\bbut i (do|will|can|could) not (want|come|go|work|trust)\b|\b(work|job) (in|at|for) (another|other)\b/;
+const BUT_NO = /\b(but|however) (i (say|think|am sorry) )?(no|not|never)\b(?! (?:tricks|questions|games|lies|problems?|for free|alone|too|all day)\b)|\bbut (?:now )?i (must|have to|need to|want to|am going to|will) (go|stay|leave|find)\b|\bbut i (do|will|can|could) not (want|come|go|work|trust)\b|\b(work|job) (in|at|for) (another|other)\b/;
 const FILLER = /^(?:(?:my|friend|sir|man|please|thanks?|you|very|much|then|now|i am|good|great)(?: |$))+$/;
 /** "Yes, I'm looking for my home" answers him, but it is no yes to the work. */
-const OTHER_WISH = /\blooking for (?!(?:\w+ ){0,2}(?:work|jobs?|money|coins?|it|something|anything|you)\b)\w|\bi (?:am|was) lost\b|\b(?:go|get|going|way|back) home\b|\bneed (?:some )?help\b/;
-const HAS_QUESTION = /(?<!\b(?:no|no more|any|not ask) )\b(?:questions?|condition)\b|\bi am listening\b/;
+const OTHER_WISH = /\blooking for (?!(?:\w+ ){0,4}(?:work|employment|jobs?|money|coins?|it|something|anything|you)\b)\w|\bi (?:am|was) lost\b|\b(?:go|get|going|way|back) home\b|\bneed (?:some )?help\b|\bhelp me\b|\bi (?:want|need) to know\b|\bi want your name\b|\bi (?:have )?lost my way\b|^yes,? i do not know where\b|\bi was sleeping\b/;
+/** "Ok, one question" and "Ok, let me see" are said before a yes. */
+const NOT_YET = /(?<!\b(?:no|no more|any|not ask|never ask|not have|not have a|good) )\b(?:questions?|condition)\b|\blet me (?:see|think)\b|\bi am listening\b/;
 const CANT_CARRY = /^(?:sorry |but )?i can not(?: (?:carry|lift)\b.*)?$/;
 const PRICE_THEN_YES = new RegExp(`^(?:only )?${NUMBER}(?: (?:silver )?coins?)?\\? (?:yes|ok|deal|sure|fine|good|agreed)\\W*$`);
 const LATER = /\b(not (today|now|yet)|tomorrow|later|next (week|time))\b/;
@@ -239,7 +240,7 @@ function readIntent(
     const besides = statements.map((p) => p.replace(YES, "").trim())
       .some((p) => p && !p.startsWith("because ") && !YES_ALONE.test(p) && !FILLER.test(p) && !PRICE_IS_GOOD.test(p));
     if (yes && !firm && (question || (besides && (topicId !== null || readArgument(t, topicId) !== "none")))) return question ? "ask" : "answer";
-    if (yes && !firm && HAS_QUESTION.test(t)) return "ask";
+    if (yes && !firm && NOT_YET.test(t)) return "ask";
     if (yes && topicId !== "dont_understand" && (!condition || (clean && !question && statements.length > 1))) return "accept";
     return question ? "ask" : "answer";
   }
@@ -248,11 +249,13 @@ function readIntent(
   if (yes) {
     if (LATER.test(t)) return null;
     if (question && /\bbut\b/.test(t) && !wish) return "ask";
-    if (!wish && (topicId === "dont_understand" || OTHER_WISH.test(t) || HAS_QUESTION.test(t) || (question && topicId))) return "ask";
+    if (!wish && (topicId === "dont_understand" || OTHER_WISH.test(t) || NOT_YET.test(t) || (question && topicId))) return "ask";
     return amount !== null || (/\bbut\b/.test(t) && more) ? "offer" : "accept";
   }
   if (no && statements.every((p) => NO.test(p) || /^(thank you|thanks?|sorry)( \w+)?$/.test(p)) && !question) return "refuse";
   if (question) return "ask";
+  // He asked if the player is looking for work, so this no is half a yes.
+  if (/\bnot have (?:a |any )?(?:job|work)\b|\bhave no (?:job|work)\b/.test(t)) return "answer";
   if (amount !== null || wantsMore) return "offer";
   if (no) return topicId || parts.some((p) => /^(wait|i am not |i have no |not )/.test(p.text)) ? "answer" : "refuse";
   return "answer";

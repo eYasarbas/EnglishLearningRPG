@@ -15,7 +15,8 @@ type TalkCard = ConversationCard | NegotiationCard;
 
 /** The topics that make sense at this moment. The first ones win. */
 export const openTopics = (card: SceneCard, state: GameState): Topic[] =>
-  ("topics" in card ? card.topics.filter((t) => !t.after || state.scene?.vars[`topic.${t.after}`]) : []);
+  ("topics" in card ? card.topics.filter((t) =>
+    (!t.after || state.scene?.vars[`topic.${t.after}`]) && (!t.replyTo || state.scene?.vars[`now.${t.replyTo}`])) : []);
 
 export function resolve(world: World, state: GameState, card: SceneCard, action: PlayerAction): Resolution {
   if (state.scene?.cardId !== card.id) throw new RuleError(`scene ${card.id} is not open`);
@@ -96,7 +97,11 @@ class SceneVars {
     const key = `topic.${topic.id}`;
     return {
       id: key, reply: topic.replies[this.get(key)] ?? null,
-      use: () => this.set(key, this.get(key) + 1),
+      use: () => {
+        this.set(key, this.get(key) + 1);
+        for (const other of Object.keys(this.vars)) if (other.startsWith("now.")) this.set(other, 0);
+        if (card.topics.some((t) => t.replyTo === topic.id)) this.set(`now.${topic.id}`, 1);
+      },
     };
   }
 }
