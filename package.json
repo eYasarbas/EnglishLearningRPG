@@ -1,0 +1,21 @@
+{
+  "name": "english-learning-rpg",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "simulate": "vitest run packages/content/src/simulation.test.ts",
+    "mobile": "npm run start -w @rpg/mobile",
+    "proxy": "npm run dev -w @rpg/proxy"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
+}

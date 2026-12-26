@@ -1,0 +1,24 @@
+import type { SavedCampaign, Store } from "@rpg/engine";
+
+/** The browser build is only a preview for development, so one save in localStorage is enough. */
+const KEY = "preview.campaign";
+const read = () => JSON.parse(localStorage.getItem(KEY) ?? "null") as SavedCampaign | null;
+const write = (saved: SavedCampaign) => localStorage.setItem(KEY, JSON.stringify(saved));
+
+const store: Store = {
+  latest: async () => read(),
+  create: async (campaign) => write({ ...campaign, turns: [] }),
+  commitTurn: async (id, turn, _events, state) => {
+    const saved = read();
+    if (saved?.id !== id) throw new Error("unknown campaign");
+    write({ ...saved, state, turns: [...saved.turns, turn] });
+  },
+  saveBeats: async (turn) => {
+    const saved = read();
+    if (saved) write({ ...saved, turns: saved.turns.map((t) => (t.id === turn.id ? turn : t)) });
+  },
+};
+
+export const gameStore = async (): Promise<Store> => store;
+export const readSecret = async (key: string) => localStorage.getItem(key);
+export const writeSecret = async (key: string, value: string) => localStorage.setItem(key, value);

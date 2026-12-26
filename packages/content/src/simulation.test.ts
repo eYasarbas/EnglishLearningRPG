@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { applyEvents, initialState, pickNextCard, resolve } from "@rpg/engine";
+import type { PlayerAction, SceneCard } from "@rpg/engine";
+import type { InterpretResponse } from "@rpg/contracts";
+import { worlds } from "./index";
+import { reading } from "./testKit";
+
+/** Small seeded generator, so a failing game can be replayed from its number. */
+function random(seed: number) {
+  let s = seed + 1;
+  const next = () => ((s = (s * 48271) % 2147483647) / 2147483647);
+  return { pick: <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]! };
+}
+
+const INTENTS = ["ask", "answer", "offer", "accept", "refuse", "threaten", "lie", "leave", "other"] as const;
+const ARGUMENTS = ["effort", "risk", "fairness", "need", "friendship", "none"] as const;
+
+function randomAction(card: SceneCard, r: ReturnType<typeof random>): PlayerAction {
+  if (card.interaction === "document") return { kind: "tap_line", lineId: r.pick(card.document.lines).id };
+  const answer: Partial<InterpretResponse> = {
+    intent: r.pick(INTENTS), argument: r.pick(ARGUMENTS), tone: r.pick(["polite", "neutral", "neutral", "rude"]),
+    offerAmount: r.pick([null, null, -3, 0, 2, 4.5, 5, 7, 1000]),
+    confidence: r.pick(["high", "high", "high", "low"]),
+  };
+  return { kind: "say", reading: reading(answer) };
+}
+
+describe.each(Object.values(worlds))("1,000 random games in $id", (world) => {
+  it("never break the rules and always reach the end", () => {
+    const endings = new Set<string>();
+    const seen = new Set<string>();
+    for (let game = 0; game < 1000; game++) {
+      const r = random(game);
+      let state = initialState(world);
+      for (let card = pickNextCard(state, world.cards); card; card = pickNextCard(state, world.cards)) {
+        state = applyEvents(state, [{ type: "scene_started", cardId: card.id }, ...(card.opening.events ?? [])]);
+        let turns = 0;
+        while (state.scene) {
+          state = applyEvents(state, resolve(state, card, randomAction(card, r)).events);
+          expect(++turns, `game ${game} is stuck in ${card.id}`).toBeLessThan(60);
+          expect(state.money).toBeGreaterThanOrEqual(0);
+        }
+        seen.add(card.id);
+      }
+      expect(state.history.length).toBeGreaterThanOrEqual(2);
+      endings.add(state.history.map((h) => `${h.cardId}:${h.outcome}`).join(" > "));
+    }
+    expect(seen.size, "every card is reachable").toBe(world.cards.length);
+    expect(endings.size).toBeGreaterThanOrEqual(6);
+  });
+});

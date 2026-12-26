@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.expo/
+.wrangler/
+.dev.vars
+.env*
+!.dev.vars.example
+*.apk
+*.aab
+*.keystore
+*.jks
+android/
+ios/
+.DS_Store

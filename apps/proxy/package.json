@@ -1,0 +1,24 @@
+{
+  "name": "@rpg/proxy",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate:local": "wrangler d1 migrations apply rpg-proxy --local",
+    "migrate:remote": "wrangler d1 migrations apply rpg-proxy --remote",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@rpg/content": "*",
+    "@rpg/contracts": "*",
+    "hono": "^5.0.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local runs. Never commit the copy.
+ANTHROPIC_API_KEY=
+# What you type into the app once. Use at least 20 random characters.
+PAIRING_CODE=
+# Signs device tokens. Use at least 32 random characters.
+TOKEN_SECRET=
