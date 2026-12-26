@@ -38,7 +38,7 @@ const MAX_WORDS: Record<CefrLevel, number> = { A1: 60, A2: 80, B1: 110, B2: 150,
 const NUMBER = `(\\d+|${Object.keys(NUMBERS).join("|")})`;
 const PRICE = new RegExp(
   `\\b${NUMBER}\\s+(?:more\\s+)?(?:silver\\s+)?(?:coins?|silver|pieces)\\b` +
-  `|\\b(?:pay|pay you|give you|offer|offer you|price is|make it|say)\\s+(?:a\\s+)?${NUMBER}\\b(?=\\s*(?:[.,!?;:]|$|(?:and|or|but|for|now|then|if|because|more\\s+(?:coins?|silver))\\b))`, "gi");
+  `|\\b(?:pay|pay you|give you|offer|offer you|price is|make it|say)\\s+(?:a\\s+)?${NUMBER}\\b(?=\\s*(?:[.,!?;:]|$|(?:and|or|but|for|now|then|if|because|today|tomorrow|per|each|every|in all|in total|before|after|when|only|more\\s+(?:coins?|silver))\\b))`, "gi");
 
 const coinAmounts = (text: string) => [...text.matchAll(PRICE)].map((m) => {
   const word = (m[1] ?? m[2]!).toLowerCase();

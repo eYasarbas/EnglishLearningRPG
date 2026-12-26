@@ -24,10 +24,14 @@ function openGame(world: World, settings: Settings, fresh: boolean): Promise<Gam
     live = null;
     const options = {
       world, store: await gameStore(), level: settings.level, newId: randomUUID, performer, grammarTopicIds: GRAMMAR_TOPICS,
+      onSession: (session: GameSession) => { live = { worldId: world.id, session }; },
     };
-    const session = fresh ? await GameSession.start(options) : await GameSession.resumeOrStart(options);
-    live = { worldId: world.id, session };
-    return session;
+    try {
+      return fresh ? await GameSession.start(options) : await GameSession.resumeOrStart(options);
+    } catch (error) {
+      live = null; // A game whose first scene failed is opened again from the save.
+      throw error;
+    }
   });
   opening = run.catch(() => undefined);
   return run;

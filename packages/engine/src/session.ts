@@ -53,6 +53,8 @@ export interface SessionOptions {
   level: CefrLevel;
   newId: () => string;
   grammarTopicIds: string[];
+  /** Gets the session before its first scene is told, so that it can be hurried or closed. */
+  onSession?: (session: GameSession) => void;
 }
 
 export class GameSession {
@@ -81,6 +83,7 @@ export class GameSession {
     const state = { ...initialState(options.world), ...saved.state };
     if (!options.world.cards.some((c) => c.id === state.scene?.cardId)) state.scene = null;
     const session = new GameSession(options, saved.id, state, saved.turns);
+    options.onSession?.(session);
     await session.exclusive(async () => {
       const last = session.log.at(-1);
       // The app closed after the result was saved but before it was told.
@@ -95,6 +98,7 @@ export class GameSession {
     const id = options.newId();
     await options.store.create({ id, worldId: options.world.id, state });
     const session = new GameSession(options, id, state, []);
+    options.onSession?.(session);
     await session.exclusive(() => session.openNext());
     return session;
   }
@@ -166,7 +170,9 @@ export class GameSession {
         issues: reading.language.issues.filter((i) => playerText.includes(i.quote) && i.quote !== i.fix)
           .map((i) => ({ ...i, topicId: !performer || grammarTopicIds.includes(i.topicId ?? "") ? i.topicId : null })),
       };
-      const turn = await this.act(card, { kind: "say", reading }, playerText, language, mode);
+      // A model may name a topic that does not fit yet.
+      const topicId = topics.some((o) => o.id === reading.topicId) ? reading.topicId : null;
+      const turn = await this.act(card, { kind: "say", reading: { ...reading, topicId } }, playerText, language, mode);
       this.question = null;
       return turn;
     });

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GameSession, openStore } from "@rpg/engine";
 import type { GameState, Performer, SessionOptions, SqlDatabase } from "@rpg/engine";
-import type { NarrateRequest, NarrateResponse } from "@rpg/contracts";
+import { InterpretRequest, NarrateRequest } from "@rpg/contracts";
+import type { NarrateResponse } from "@rpg/contracts";
 import { aNewLife as world } from "./aNewLife";
 import { newId, nodeDatabase, reading } from "./testKit";
 
@@ -193,6 +194,33 @@ describe("when something goes wrong", () => {
     // Only that turn was cut short.
     await game.continueStory();
     expect(game.turns.at(-1)!.source).toBe("model");
+  });
+
+  it("hurries a game that is still opening", async () => {
+    const waits: Performer = {
+      interpret: async () => reading(),
+      narrate: (_, signal) => new Promise((_resolve, reject) => { signal.addEventListener("abort", () => reject(new Error("stopped"))); }),
+    };
+    let early: GameSession | null = null;
+    const opening = GameSession.start({ ...(await options(nodeDatabase(), waits)), onSession: (s) => { early = s; } });
+    while (!early || !(early as GameSession).turns.length) await new Promise((r) => setTimeout(r, 1));
+    (early as GameSession).skipModel();
+    expect((await opening).turns[0]).toMatchObject({ source: "authored" });
+  });
+
+  it("sends only requests that the proxy accepts, and ignores a topic that does not fit yet", async () => {
+    for (const card of world.cards.filter((c) => "topics" in c)) {
+      const sent: unknown[] = [];
+      const performer: Performer = {
+        interpret: async (request) => { InterpretRequest.parse(request); sent.push(request); return reading({ topicId: "sells" }); },
+        narrate: async (request) => { NarrateRequest.parse(request); sent.push(request); return good; },
+      };
+      const saved = await options(nodeDatabase(), performer);
+      const game = await GameSession.start({ ...saved, world: { ...world, cards: [{ ...card, requires: [] }] } });
+      const turn = await game.say("Let me think about it.");
+      expect(sent.length, card.id).toBeGreaterThan(2);
+      expect(turn.outcome).not.toMatch(/sells the letter/);
+    }
   });
 
   it("stops a running call when the game is closed", async () => {

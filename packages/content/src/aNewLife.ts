@@ -14,6 +14,10 @@ const flag = (key: string): GameEvent => ({ type: "flag_set", key, value: true }
 const reply = (outcome: string, says: AuthoredBeats[], rest: Partial<Reply> = {}): Reply => ({ outcome, says, ...rest });
 
 const COME_HINTS = ["Yes, I'll come.", "No, thank you.", "First, tell me..."];
+/** After he has said something about the work. */
+const JOB_HINTS = ["How much will you...?", "I'm not strong, but...", "OK, I'll come."];
+/** After he has said something about the place or the player. */
+const LOST_HINTS = ["I need help because...", "Do you know...?", "All right, I'll come."];
 const PRICE_HINTS = ["I want more because...", "All right, I'll take it.", "What is in...?"];
 /** After he has said something strange about the sacks. */
 const SACK_HINTS = ["I think there is...", "I don't believe...", "All right, {offer} coins."];
@@ -222,8 +226,8 @@ export const aNewLife: World = {
     beats([merchant("suspicious", "And? I'm waiting for the end.")]),
   ]),
   notEnglish: reply("The player spoke a language the character does not know. He looks around nervously and asks for English.", [
-    beats([merchant("concerned", "What language is that? Say it in English, before someone hears you.")]),
-    beats([merchant("suspicious", "I don't know those words. English, please, and quietly.")]),
+    beats([merchant("concerned", "I don't know that language. English, and quietly.")]),
+    beats([merchant("suspicious", "Those words mean nothing to me. Try again, in English.")]),
   ]),
   phrases: [
     { pattern: /\b(is|calismak|calisma\w*)\b.*\b(istemi\w+|istemem|yapmam)\b/, english: "I don't want the work." },
@@ -267,10 +271,12 @@ export const aNewLife: World = {
       { when: [{ flag: "refused_job" }], textTr: "Tüccarın işini almadın." },
       { when: [{ flag: "asked_about_sack" }], textTr: "Kıpırdayan çuvalı sordun." },
       { when: [{ done: "ch1.the_deal" }, { flag: "asked_about_sack", is: false }], textTr: "Kıpırdayan çuvalı hiç sormadın." },
+      { when: [{ flag: "called_liar" }], textTr: "Tüccara yalancı dedin." },
       { when: [{ flag: "found_the_line" }], textTr: "Kâğıttaki tuhaf satırı buldun." },
       { when: [{ flag: "missed_the_line" }], textTr: "Kâğıttaki tuhaf satırı kaçırdın." },
       { when: [{ flag: "confronted" }], textTr: "Bildiğini tüccarın yüzüne söyledin." },
       { when: [{ flag: "hid_it" }], textTr: "Bildiğini tüccardan sakladın." },
+      { when: [{ flag: "took_hush_money" }], textTr: "Susmak için iki gümüş aldın." },
       { when: [{ flag: "gave_it_back" }], textTr: "Mektubu tüccara geri verdin." },
       { when: [{ flag: "sold_it" }], textTr: "Mektubu tüccara iki gümüşe sattın." },
       { when: [{ flag: "kept_it" }], textTr: "Mektubu vermedin. Tüccar bunu biliyor." },
@@ -288,7 +294,7 @@ export const aNewLife: World = {
     truth: "gerçek", price: "fiyat", expensive: "pahalı", goods: "mallar", already: "zaten, çoktan", arrive: "varmak",
     bird: "kuş", wooden: "tahtadan", pocket: "cep", cloth: "bez", half: "yarım", finger: "parmak", fingers: "parmaklar",
     shadow: "gölge", counting: "sayıyor", month: "ay", reins: "dizginler", ditch: "hendek", soldiers: "askerler",
-    english: "İngilizce", englishmen: "İngilizler", offer: "teklif", war: "savaş", nervous: "gergin", neighbour: "komşu",
+    english: "İngilizce", priest: "rahip", suspicious: "şüpheli", road: "yol", horse: "at", king: "kral", boots: "çizmeler", trust: "güven", englishmen: "İngilizler", offer: "teklif", war: "savaş", nervous: "gergin", neighbour: "komşu",
   },
   cards: [
     {
@@ -326,30 +332,30 @@ export const aNewLife: World = {
           pattern: /\b(bird|wooden|toy|my pocket)\b/,
           replies: [reply("The merchant calls the bird a broken toy, but he looks at it a little too long.", [beats([
             tell("You show him the half bird. He looks at it a little too long."), merchant("suspicious", "A broken toy. Put it away."),
-          ], COME_HINTS)], { question: "Are you coming?" })],
+          ], LOST_HINTS)], { question: "Are you coming?" })],
         },
         {
           id: "no_memory", hint: "The player does not remember what happened or who they are.",
           pattern: /\b(not|no|never|lost my) (\w+ )?(remember|memory)\b|\bwhat happened\b|\bwho am i\b|\bnot know (my name|who i am)\b/,
           replies: [reply("The merchant finds it useful that the player remembers nothing.", [beats([
             merchant("neutral", "No memory? Good. Then you can't talk about me."), merchant("suspicious", "But you have two arms."),
-          ], COME_HINTS)], { question: "Are you coming?" })],
+          ], LOST_HINTS)], { question: "Are you coming?" })],
         },
         {
           id: "dream", hint: "The player thinks this is a dream, a joke, or not real.",
           pattern: /\b(dream|dreaming|joke|joking|not real|a film|a movie|a game)\b/,
           replies: [reply("The merchant answers dryly that his feet are too cold for a dream.", [beats([
             merchant("neutral", "If this is a dream, why are my feet so cold?"),
-          ], COME_HINTS)], { question: "Are you coming?" })],
+          ], LOST_HINTS)], { question: "Are you coming?" })],
         },
         {
           id: "trust", hint: "The player asks if the merchant or the work is honest, legal or safe.",
           pattern: /\b(trust|legal|illegal|honest|safe|thief|kill me|hurt me|police|guards?|(work|job|it) dangerous|(bad|dangerous) (man|person))\b/, unless: /\bi am (not )?a thief\b/,
           replies: [reply("The merchant says that he pays and asks no questions, which is more than most people here do.", [beats([
             merchant("suspicious", "I pay, and I ask no questions. Most people here do neither."),
-          ], COME_HINTS)], { question: "Are you coming?" }), reply("The merchant says that honest men are poor, and he is not poor.", [beats([
+          ], JOB_HINTS)], { question: "Are you coming?" }), reply("The merchant says that honest men are poor, and he is not poor.", [beats([
             merchant("neutral", "Honest men walk. I have a cart."),
-          ], COME_HINTS)], { question: "Are you coming?" })],
+          ], JOB_HINTS)], { question: "Are you coming?" })],
         },
         {
           id: "bad_english", hint: "The player says that their English is not good.",
@@ -371,14 +377,14 @@ export const aNewLife: World = {
           pattern: /\b(go|get|way|back|take me) (back )?home\b|\bmy (home|family|house|friend|phone)\b|\b(hospital|doctor|city|town)\b/,
           replies: [reply("The merchant does not know the player's home. He knows only the way to the market.", [beats([
             merchant("neutral", "I don't know where that is. I know where the market is."),
-          ], COME_HINTS)], { question: "Are you coming?" })],
+          ], LOST_HINTS)], { question: "Are you coming?" })],
         },
         {
           id: "his_home", hint: "The player asks where the merchant comes from or lives.",
           pattern: /\bwhere (are|do|did) you (come |live|from)|\bwhere is your (home|house|village)\b/,
           replies: [reply("The merchant is always on the road. He comes from the last village.", [beats([
             merchant("neutral", "From the last village. And tomorrow, from this one."),
-          ], COME_HINTS)], { question: "Are you coming?" })],
+          ], LOST_HINTS)], { question: "Are you coming?" })],
         },
         {
           id: "where", hint: "The player asks where they are, or what year it is.",
@@ -386,10 +392,10 @@ export const aNewLife: World = {
           replies: [
             reply("The merchant says this is Normandy and the year is 1451, and wonders if the player hit their head.", [beats([
               merchant("surprised", "Normandy. The year is 1451. Did you hit your head?"),
-            ], COME_HINTS)], { question: "Well. Do you want the work?" }),
+            ], LOST_HINTS)], { question: "Well. Do you want the work?" }),
             reply("The merchant points at the village and says the player will find nothing else here for a day's walk.", [beats([
               merchant("neutral", "See that church? That's the village. After that, nothing, for a day."),
-            ], COME_HINTS)], { question: "Are you coming?" }),
+            ], LOST_HINTS)], { question: "Are you coming?" }),
           ],
         },
         {
@@ -398,10 +404,10 @@ export const aNewLife: World = {
           replies: [
             reply("The merchant does not want to give his name.", [beats([
               merchant("suspicious", "A man with a cart. That's enough for today."),
-            ], COME_HINTS)], { question: "Do you want the work?" }),
+            ], JOB_HINTS)], { question: "Do you want the work?" }),
             reply("The merchant still gives no name. He says he buys and sells, and that his name costs extra.", [beats([
               merchant("neutral", "I buy. I sell. I pay. My name costs extra."),
-            ], COME_HINTS)], { question: "Are you coming?" }),
+            ], JOB_HINTS)], { question: "Are you coming?" }),
           ],
         },
         {
@@ -409,7 +415,7 @@ export const aNewLife: World = {
           pattern: /\bnot (strong|carry)\b|\b(weak|sick|ill|hurts?)\b|\bmy (arms?|legs?|back|head)\b/, unless: /\bhurt you\b/,
           replies: [reply("The merchant looks at the player's arms and says that two arms are enough.", [beats([
             tell("He looks you up and down, like a horse in a market."), merchant("neutral", "Two arms, two legs. That's enough."),
-          ], COME_HINTS)], { question: "Are you coming?" })],
+          ], JOB_HINTS)], { question: "Are you coming?" })],
         },
         {
           id: "food", hint: "The player is hungry, poor, tired or cold, or asks for food or help.",
@@ -417,10 +423,10 @@ export const aNewLife: World = {
           replies: [
             reply("The merchant has no pity, but he promises food after the work.", [beats([
               merchant("neutral", "Everyone here is cold and hungry. Work first. Then you eat."),
-            ], COME_HINTS)], { question: "Are you coming?" }),
+            ], LOST_HINTS)], { question: "Are you coming?" }),
             reply("The merchant breaks off a small piece of old bread and throws it to the player. The rest comes after the work.", [beats([
               tell("He throws you a piece of bread. It is as hard as a stone."), merchant("neutral", "There. The rest comes after the work."),
-            ], COME_HINTS)], { events: [trust(1)] }),
+            ], LOST_HINTS)], { events: [trust(1)] }),
           ],
         },
         {
@@ -437,10 +443,10 @@ export const aNewLife: World = {
           replies: [
             reply("The merchant explains the work: six heavy sacks, from the market to a warehouse, this morning.", [beats([
               merchant("neutral", "Six sacks. Heavy ones. From the market to a warehouse, now. You carry, I count."),
-            ], COME_HINTS)], { question: "Well?" }),
+            ], JOB_HINTS)], { question: "Well?" }),
             reply("The merchant says it is only one morning and he has told enough.", [beats([
               merchant("suspicious", "One morning, two arms, no questions. That's the work."),
-            ], COME_HINTS)], { question: "Yes or no?" }),
+            ], JOB_HINTS)], { question: "Yes or no?" }),
           ],
         },
         {
@@ -448,13 +454,20 @@ export const aNewLife: World = {
           pattern: /\bwhy (me|should i|do you (need|want)|are you asking)\b|\bwhat do you want\b/,
           replies: [reply("The merchant says the player is here and has two arms, and nobody else is on the road.", [beats([
             merchant("neutral", "You are here, you have two arms, and nobody will ask about you."),
-          ], COME_HINTS)], { question: "Are you coming?" })],
+          ], JOB_HINTS)], { question: "Are you coming?" })],
         },
         {
           id: "thinking", hint: "The player hesitates, wants to think, or is not sure.",
           pattern: /\b(think|not sure|maybe|perhaps|depends|wait|not know|yes and no)\b/,
           replies: [reply("The merchant tells the player to think while walking.", [beats([
             merchant("neutral", "Think with your feet. It's warmer."),
+          ], COME_HINTS)], { question: "Are you coming?" })],
+        },
+        {
+          id: "thanks", hint: "The player only thanks the merchant.",
+          pattern: /^(ok |oh )?(thank you|thanks?)\b/,
+          replies: [reply("The merchant wants to be thanked after the work.", [beats([
+            merchant("neutral", "Thank me after the work."),
           ], COME_HINTS)], { question: "Are you coming?" })],
         },
         {
@@ -611,12 +624,19 @@ export const aNewLife: World = {
           }],
         },
         {
+          id: "no_trust", hint: "The player does not trust the merchant.",
+          pattern: /\bnot trust\b|\bwhy should i trust\b/,
+          replies: [reply("The merchant does not need trust. He pays.", [beats([
+            merchant("neutral", "Good. Trust is free. I pay coins."),
+          ], SACK_HINTS)], { question: "{offer} coins. Well?" })],
+        },
+        {
           id: "lying", hint: "The player says that the merchant lies or hides something.",
           pattern: /\b(you (are )?(lying|lie|a liar|hide|hiding)|not (true|the truth)|not believe (you|that|it|this)|your secret)\b/,
           replies: [{
-            leverage: true, events: [flag("asked_about_sack")],
-            ...reply("The player says that the merchant is lying. He does not deny it, and offers {offer} coins.", [beats([
-              merchant("suspicious", "Everyone lies before noon. {offer} coins."),
+            leverage: true, events: [flag("called_liar")],
+            ...reply("The player says that the merchant is lying. He does not deny it. He offers {offer} coins if the player stops saying that.", [beats([
+              merchant("suspicious", "Everyone lies before noon. {offer} coins, and you stop saying that."),
             ], SACK_HINTS)]),
           }],
         },
@@ -635,7 +655,7 @@ export const aNewLife: World = {
         {
           id: "someone", hint: "The player says or asks if a person is in the sack, saw a hand, or says that it is no rat.",
           pattern: /\b(saw a (hand|finger|face|foot|leg)|a (small |little )?hand\b|fingers?|who is|person|people in|human|child|kid|boy|girl|(somebody|someone|man|woman) (is )?(in|there)|not (a |the )?rats?|too big|big (for )?(a )?rat)\b/,
-          unless: /\bwho is (he|she|paying|coming|your)\b|\b(my|have|has|having) (\w+ ){0,2}(child|kid|boy|girl)\b|\bone person\b|\bi am (a |an |only a )?(\w+ )?(person|human|boy|girl)\b/,
+          unless: /\bwho is (he|she|paying|coming|your)\b|\b(my|i have|i had|we have|he has|she has) (\w+ ){0,2}(child|kid|boy|girl)\b|\bone person\b|\bi am (a |an |only a )?(\w+ )?(person|human|boy|girl)\b/,
           replies: [{
             leverage: true, events: [flag("asked_about_sack")],
             ...reply("The player thinks that it is not a rat. The merchant says the player hit their head, pulls a cloth over the sack and offers {offer} coins.", [beats([
@@ -753,7 +773,7 @@ export const aNewLife: World = {
         },
         {
           id: "thinking", hint: "The player hesitates or wants time.",
-          pattern: /\b(think about|let me think|need to think|not sure|maybe|perhaps|wait|give me (a|one|five|two|\d) minutes?|come back|not know)\b/,
+          pattern: /\b(think about|let me think|need to think|i will think|not sure|maybe|perhaps|wait|give me (a|one|five|two|\d) minutes?|come back|not know)\b/,
           replies: [reply("The merchant is in a hurry and gives the player no time to think.", [beats([
             merchant("concerned", "Think fast. The sun is climbing."),
           ], PRICE_HINTS)], { question: "{offer} coins. Yes or no?" })],
@@ -825,6 +845,7 @@ export const aNewLife: World = {
         ]),
         too_high: reply("The player asks for far too much. The merchant laughs without joy. His offer is {offer} coins.", [
           beats([merchant("surprised", "For that money I could buy a donkey, and a donkey doesn't talk. {offer} coins.")], ["Then how about...", "All right, {offer} coins.", "But it's hard, because..."]),
+          beats([merchant("surprised", "For that, I want your boots too. {offer} coins.")], ["It's too much work, so...", "All right, {offer} coins.", "I need more because..."]),
           beats([merchant("neutral", "Do I look like a king? {offer} coins.")], ["Then how about...", "All right, {offer} coins.", "I need more because..."]),
         ]),
         offended: reply("The player is rude. The merchant is offended and stays at {offer} coins.", [
@@ -838,7 +859,7 @@ export const aNewLife: World = {
         ]),
         refused_price: reply("The player says no. The merchant asks if that is a no to {offer} coins, or a no to the work.", [beats([
           merchant("concerned", "No to {offer} coins, or no to the work?"),
-        ], ["{offer} coins isn't enough, because...", "I don't want the work.", "I want..."])]),
+        ], ["{offer} coins aren't enough, because...", "I don't want the work.", "I want..."])]),
         last_call: reply("The merchant picks up a sack himself. He says this is the last time: {offer} coins, yes or no.", [beats([
           tell("He bends down and picks up a sack himself. He makes a face."), merchant("angry", "Last time, stranger. {offer} coins. Yes or no?"),
         ], ["Yes. {offer} coins.", "No, goodbye.", "Wait! I need more because..."])]),
@@ -902,7 +923,7 @@ export const aNewLife: World = {
           replies: [reply(
             `The player wants money for silence. The merchant understands that at once and pays two coins. ${WARM_SACK.outcome}`,
             [beats([merchant("neutral", "So you have a price too. Good. I know people with a price."), tell("He puts two coins in your hand and closes your fingers."), ...WARM_SACK.beats])],
-            { ends: "covered", events: [{ type: "money_changed", amount: 2, reason: "kept quiet" }] })],
+            { ends: "bought", events: [{ type: "money_changed", amount: 2, reason: "kept quiet" }] })],
         },
         {
           id: "wants_out", hint: "The player wants to leave or stop the work.",
@@ -921,8 +942,8 @@ export const aNewLife: World = {
         },
         {
           id: "accuses", hint: "The player says that something is wrong, calls him a bad man, wants the guards, or wants someone to be free.",
-          pattern: /\b(guards?|soldiers|police|let (him|her|them|it|the \w+) (go|out)|you (are )?(a |an )?(\w+ )?(monster|bad|evil|thief|liar|lying|lie|hide|hiding)|not (fine|ok|good|all right|right)|(is|are) (very |not )?(strange|wrong)|truth|secret|bad man)\b|^yes\W*$/,
-          unless: /\b(nothing|not) (is )?wrong\b|^what is wrong\b|\b(list|read|water|heard?|noise|voice|who is|someone|somebody|child)\b/,
+          pattern: /\b(guards?|soldiers|police|let (him|her|them|it|the \w+) (go|out)|you (are )?(a |an )?(\w+ )?(monster|bad|evil|thief|liar|lying|lie|hide|hiding)|not (fine|ok|good|all right|right)|(is|are) (very |not )?(strange|wrong)|truth|secret|bad man|(a |big )problem|something (is )?wrong|scared|afraid)\b|^(yes|yeah|yep)\b/,
+          unless: /\b(nothing|not) (is )?wrong\b|^(what|is something|is anything) (is )?wrong\b|\bno problem\b|\bnot a problem\b|\bmy (\w+ )?\w+ (is|are) not\b|^(yes|yeah|yep)\b.*\b((?<!not )(fine|good|ok|all right|ready)|nothing|help|tired|hungry)\b|^i am (?!not\b).*\b(fine|ok)\b|\b(list|read|water|heard?|noise|voice|who is|someone|somebody|child)\b/,
           replies: [reply(
             `The player says openly that something is wrong. The merchant stops smiling and warns the player. ${STANDING_SACK.outcome}`,
             [beats([tell("He stops smiling."), merchant("suspicious", "Be careful with your next word."), ...STANDING_SACK.beats])], { ends: "confronted" })],
@@ -945,7 +966,7 @@ export const aNewLife: World = {
         },
         {
           id: "calm", hint: "The player says that nothing is wrong, or hides what they know.",
-          pattern: /\b(nothing|no problem|everything (is )?(fine|ok|good|perfect|all right)|never mind|all (is )?(good|ok|fine|right)|(it|that) is (ok|fine|all right)|i am (just |very |only )?(fine|ok|good|ready|tired|hungry|reading)|(did|do|have|can) not (hear|see|heard|seen|know)|not wrong|not at all|(help|carry) (you|the|them)|let us (go|work|start|carry)|not really|not my (business|problem)|just (read|reading))\b|^no\W*(sir|sorry)?\W*$|^(sorry )?no\W*$|^(i am )?(fine|ok|good|all good)\W*$/,
+          pattern: /\b(nothing|no problem|everything (is )?(fine|ok|good|perfect|all right)|never mind|all (is )?(good|ok|fine|right)|(it|that) is (ok|fine|all right)|i am (just |very |only )?(fine|ok|good|ready|tired|hungry|reading)|(did|do|have|can) not (hear|see|heard|seen|know)|not wrong|not at all|(help|carry) (you|the|them)|let us (go|work|start|carry)|not really|not my (business|problem)|just (read|reading))\b|^no\W*(sir|sorry)?\W*$|^(sorry )?(no|nope|of course not|not at all)\b(?!.*\?)|^(i am |yes |yes, )?(fine|ok|good|all good)\W*$/,
           replies: [reply(
             `The player hides what they know. The merchant says good, but does not believe it. ${WARM_SACK.outcome}`,
             [beats([merchant("neutral", "Good."), tell("He doesn't believe you. But the sun is high, and he has no time."), ...WARM_SACK.beats])], { ends: "covered" })],
@@ -986,7 +1007,7 @@ export const aNewLife: World = {
           ]),
         },
       ],
-      outcomes: { covered: [flag("hid_it")], confronted: [flag("confronted"), trust(-2)] },
+      outcomes: { covered: [flag("hid_it")], bought: [flag("took_hush_money")], confronted: [flag("confronted"), trust(-2)] },
     },
     theLetter,
     {
@@ -1010,14 +1031,20 @@ export const aNewLife: World = {
       topics: [
         {
           id: "sells", after: "trade", hint: "The player accepts two coins for the paper, or gives it now.",
-          pattern: /\b(yes|yeah|ok|deal|fine|agree|accept|all right|sure|here|take it|give (it|you)|two coins|2 coins)\b/, unless: /\b(not|no|never|more|why)\b/,
+          // The whole answer must be a yes, because it ends the story.
+          pattern: new RegExp(`^(?:(?:${[
+            "yes", "yeah", "yep", "ok", "deal", "it is a deal", "fine", "sure", "good", "agreed", "all right", "well", "please", "sir", "then", "and", "no problem",
+            "thanks", "thank you", "here", "here it is", "here you are", "here is (?:your|the) (?:paper|letter)", "i (?:will )?(?:agree|accept|sell it|take (?:it|them|the (?:coins|money)))",
+            "(?:you can )?take (?:it|the paper|the letter|your paper|your letter)", "i (?:will )?give (?:it to you|you the (?:paper|letter)|it)", "give me (?:the |my )?(?:two |2 )?(?:coins|money)", "(?:for )?(?:two|2) coins",
+            "(?:two|2) coins (?:is|are) (?:ok|good|fine|enough)",
+          ].join("|")})(?:[.,! ]+|$))+$`),
           replies: [reply(`The player sells the letter. The merchant throws two coins in the mud and takes the letter. ${POINTING.outcome}`, [beats([
             tell("He throws two coins in the mud and takes the letter."), merchant("angry", "Now we never met."), ...POINTING.beats,
           ])], { ends: "sold", events: [{ type: "item_removed", itemId: "letter", count: 1 }, { type: "money_changed", amount: 2, reason: "sold the letter" }] })],
         },
         {
           id: "no_sale", after: "trade", hint: "The player does not want two coins and keeps the paper.",
-          pattern: /^(no|nope|never)\b|\bnot (enough|sell|give)\b/, unless: /\b(coins?|\d+|three|four|five|six|ten|more)\b/,
+          pattern: /^(no|nope|never)\b|\bnot (enough|sell|give)\b/, unless: /\b(coins?|\d+|three|four|five|six|ten|more|no problem|take (it|the|your)|here)\b|\?/,
           replies: [KEEPS],
         },
         {
@@ -1036,7 +1063,7 @@ export const aNewLife: World = {
         },
         {
           id: "refuses", hint: "The player has the paper but does not want to give it back.",
-          pattern: /\b(not|never) (\w+ ){0,3}(give|sell|return)\b|\b(i will |i want to |i am going to )?keep(ing)? (it|the|your|this)\b|\bit is mine\b|\bmy (letter|paper)\b/,
+          pattern: /\b(not|never) (\w+ ){0,3}(give|giving|sell|selling|return|returning)\b|\bi need (it|this|the) ?(paper|letter)?\b|\b(i will |i want to |i am going to )?keep(ing)? (it|the|your|this)\b|\bit is mine\b|\bmy (letter|paper)\b/,
           replies: [KEEPS],
         },
         {
@@ -1073,8 +1100,8 @@ export const aNewLife: World = {
         },
         {
           id: "gives", hint: "The player gives the paper back.",
-          pattern: /\b(here (it )?(is|you are)|here$|here[.,!]|take (it|this|(your|the) (paper|letter))|give (it|you)|i (have|found|picked( up)?) (it|this|(your|a|the|this) (paper|letter))|this (one|paper|letter)|is this (it|yours|(your|the) (paper|letter)))\b|^here\b|^yes\W+take\b/,
-          unless: /\b(not|never) (\w+ )?(have|found|find|see|seen|saw|here|take|took|give)\b|\b(can|could|should|may|will|must|do) i\b|\bi (have|found) it (funny|strange)\b|\bno paper\b|\bnothing\b/,
+          pattern: /\b(here (it )?(is|you are)|here$|here[.,!]|take (it(?! easy)|this|(your|the) (paper|letter))|give (it|you)|i (have|found|picked( up)?) (it|this|(your|a|the|this) (paper|letter))|is this (it|yours|(your|the) (paper|letter)))\b|^here\b|^yes\W+take\b|^(is it |do you mean |you mean |maybe )?this (one|paper|letter)\W*$/,
+          unless: /\b(not|never) (\w+ )?(have|found|find|see|seen|saw|here|take|took|give)\b|\b(can|could|should|may|will|must|do) i\b|\bi (have|found) it (funny|strange)\b|^(?!.*\b(is this|do you mean|you mean|is it|this (one|paper|letter)\W*$|here (it )?(is|you are)|take it)\b).*\?|\bno paper\b|\bnothing\b/,
           replies: [reply(
             `The player gives the letter back. The merchant asks if they read it, does not wait for the answer, and leaves quickly. ${POINTING.outcome}`,
             [beats([
@@ -1084,7 +1111,7 @@ export const aNewLife: World = {
         },
         {
           id: "denies", hint: "The player says they saw nothing, or asks what paper he means.",
-          pattern: /^no\b(?! (problem|i have))|\b(did|do|have) not (see|have|know|find|found|seen|saw|your)\b|\b(saw|found|see) nothing\b|^nothing\b|\bwhat (kind of )?paper\b|\bwhich paper\b|\bno paper\b|\bnever\b|\bnot (here|find|take|took)\b|\bno\W*$/,
+          pattern: /^no\b(?! (problem|i have))|\b(did|do|have) not (see|have|know|find|found|seen|saw|your)\b|\b(saw|found|see) nothing\b|^nothing\b|\bwhat (kind of )?paper\b|\bwhich paper\b|\bno paper\b|\bnever\b|\bnot (here|find|take|took|know this)\b|\bno\W*$/,
           replies: [reply(
             `The player says they did not see a paper. The merchant looks at the player's hands, then goes back to his cart. ${POINTING.outcome}`,
             [beats([

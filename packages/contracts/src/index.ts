@@ -56,7 +56,7 @@ export const InterpretRequest = z.object({
   currentOffer: z.number().nullable(),
   playerText: z.string().trim().min(1).max(300),
   /** Things the characters can react to in this scene. No secrets. */
-  topics: z.array(z.object({ id: z.string().max(60), hint: z.string().max(200) })).max(20),
+  topics: z.array(z.object({ id: z.string().max(60), hint: z.string().max(200) })).max(40),
   grammarTopicIds: z.array(z.string().max(60)).max(40),
 });
 export type InterpretRequest = z.infer<typeof InterpretRequest>;

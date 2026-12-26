@@ -10,10 +10,10 @@ function load(): Place | null {
   try { return JSON.parse(readNote(KEY) ?? "null") as Place | null; } catch { return null; }
 }
 
-/** Survives a restart. A new turn begins with one line and an empty answer. */
-export function usePlace(turnId: string | null) {
+/** Survives a restart. A new turn begins with one line and the first draft. */
+export function usePlace(turnId: string | null, firstDraft = "") {
   const [saved, setSaved] = useState(load);
-  const place = saved && saved.turnId === turnId ? saved : { shown: 1, draft: "" };
+  const place = saved && saved.turnId === turnId ? saved : { shown: 1, draft: firstDraft };
   const { shown, draft } = place;
   const change = useCallback((part: Partial<Omit<Place, "turnId">>) => {
     if (!turnId) return;

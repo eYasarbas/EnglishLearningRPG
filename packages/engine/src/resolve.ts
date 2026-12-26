@@ -187,6 +187,8 @@ function resolveNegotiation(scene: SceneVars, card: NegotiationCard, reading: In
       scene.set("reasons", reasons);
     }
     scene.set("offer", price);
+    // A better price opens the talk again, so he warns again before he leaves.
+    if (price > offer) scene.set("warned", 0);
     const patience = scene.get("patience", card.rules.patience) - cost;
     if (cost > 0 && patience <= 0) {
       if (scene.get("warned")) return say("npc_left", price);

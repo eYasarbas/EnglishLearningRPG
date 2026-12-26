@@ -115,7 +115,11 @@ const PATTERNS: Pattern[] = [
     fix: (m) => `${m[1]} ${lower(m[3])} ${lower(m[2])}`, topicId: "question_words", noteTr: "Soruda is ve are özneden önce gelir.",
   },
   {
-    find: re(`${START}you\\s+have\\b(?=[^.!?]*\\?)`), fix: () => "do you have", topicId: "present_simple", noteTr: "Soru do ile başlar.",
+    find: /\b(he|she|it|you|this|that)(['’]s|['’]re|\s+is|\s+are)\s+(bad|good|old|nice|poor|rich|strange|dangerous|strong)\s+(man|woman|person|friend|worker|horse|idea|price|place|job)\b/i,
+    fix: (m) => `${m[1]}${m[2]} ${/^o/i.test(m[3]!) ? "an" : "a"} ${lower(m[3])} ${lower(m[4])}`, topicId: null, noteTr: "Tek bir kişi ya da şeyden önce a gelir.",
+  },
+  {
+    find: /\b(?:becouse|becaus|becuase|beacuse)\b/i, fix: () => "because", topicId: null, noteTr: "Yazımı: because.",
   },
   {
     find: re(`(?<=^\\s*|[.!?,]\\s*|\\bbecause\\s+)((?:the|these|those|your)\\s+)sacks\\s+((?:very|too|so)\\s+)(heavy|big)\\b`),

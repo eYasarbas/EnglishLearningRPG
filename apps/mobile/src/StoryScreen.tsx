@@ -46,13 +46,19 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
 
   const turn = game?.turns.at(-1);
   const beats = turn?.beats ?? [];
-  const [{ shown, draft }, setPlace] = usePlace(turn?.id ?? null);
-  const allShown = shown >= beats.length;
+  const [{ shown, draft }, setPlace] = usePlace(
+    turn?.id ?? null, turn?.playerText && turn.outcome === world.unfinished.outcome ? unended(turn.playerText) : "",
+  );
+  // The last line of the story gets its own moment before the summary.
+  const allShown = shown >= beats.length + (game?.chapterOver ? 1 : 0);
+  const newest = Math.min(shown, beats.length) - 1;
   const card = game?.card ?? null;
+  const isPaper = world.cards.find((c) => c.id === turn?.cardId)?.interaction === "document";
   const reading = card?.interaction === "document" && allShown;
   // Stays in the picture until someone else speaks or the scene changes.
   const speaker = reading ? undefined : [
-    ...(game?.turns.slice(0, -1).filter((t) => t.cardId === turn?.cardId).flatMap((t) => t.beats ?? []) ?? []),
+    // Over a paper he is only there while he speaks.
+    ...(game?.turns.slice(0, -1).filter((t) => t.cardId === turn?.cardId && !isPaper).flatMap((t) => t.beats ?? []) ?? []),
     ...beats.slice(0, shown),
   ].findLast((b) => b.kind === "line");
 
@@ -75,8 +81,9 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
     setWord(null);
     // A question about a word is answered on the spot and is no turn.
     const asked = askedWord(text);
-    if (asked && Object.hasOwn(world.glossary, asked)) {
-      setWord({ word: asked, meaning: world.glossary[asked]! });
+    const known = asked && [asked, `${asked}s`, asked.replace(/s$/, "")].find((w) => Object.hasOwn(world.glossary, w));
+    if (known) {
+      setWord({ word: known, meaning: world.glossary[known]! });
       setPlace({ draft: "" });
       return;
     }
@@ -93,14 +100,17 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
 
   // New text comes into view from its first line. What stands below it can be reached by scrolling.
   const lastBeat = useRef(0);
-  const showNewText = (animated: boolean) => (reading || game?.chapterOver
+  /** Something long is shown. The player scrolls it, so only new text may move it. */
+  const atPaper = reading || Boolean(game?.chapterOver && allShown);
+  const showNewText = (animated: boolean) => (atPaper
     ? scroll.current?.scrollTo({ y: lastBeat.current, animated })
     : scroll.current?.scrollToEnd({ animated }));
-  // The keyboard makes the text area smaller a moment after it reports itself.
+  // The keyboard and the word box make the text area smaller a moment later.
   useEffect(() => {
+    if (atPaper) return;
     const timer = setTimeout(() => showNewText(true), 200);
     return () => clearTimeout(timer);
-  }, [keyboard]);
+  }, [keyboard, word, atPaper]);
 
   /** Heights of the scrolling text. Says if something waits below. */
   const view = useRef({ top: 0, height: 0, content: 0 });
@@ -136,27 +146,31 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
         <ScrollView
           ref={scroll} style={styles.story} keyboardShouldPersistTaps="handled" persistentScrollbar
           onContentSizeChange={(_, content) => { measure({ content }); showNewText(true); }}
-          onLayout={(e) => { measure({ height: e.nativeEvent.layout.height }); showNewText(false); }}
+          onLayout={(e) => { measure({ height: e.nativeEvent.layout.height }); if (!atPaper) showNewText(false); }}
           onScroll={(e) => measure({ top: e.nativeEvent.contentOffset.y })} scrollEventThrottle={100}
         >
           <Pressable style={styles.beats} onPress={next} accessible={false}>
             {turn?.playerText && <PlayerLine world={world} turn={turn} size={settings.textSize} />}
             {beats.slice(0, shown).map((beat, i) => (
-              <View key={`${turn!.id}-${i}`} onLayout={i === shown - 1 ? (e) => {
+              <View key={`${turn!.id}-${i}`} onLayout={i === newest ? (e) => {
                 lastBeat.current = e.nativeEvent.layout.y;
-                if (reading || game?.chapterOver) showNewText(false);
+                if (reading) showNewText(false);
               } : undefined}>
-                <BeatText world={world} beat={beat} size={settings.textSize} past={i < shown - 1} onWord={onWord} />
+                <BeatText world={world} beat={beat} size={settings.textSize} past={i < newest} onWord={onWord} />
               </View>
             ))}
             {reading && card.interaction === "document" && (
               <Paper world={world} card={card} tried={tried} chosen={chosen} size={settings.textSize} onChoose={setChosen} onWord={onWord} />
             )}
-            {game?.chapterOver && allShown && <TheEnd world={world} game={game} />}
+            {game?.chapterOver && allShown && (
+              <View onLayout={(e) => { lastBeat.current = e.nativeEvent.layout.y; showNewText(true); }}><TheEnd world={world} game={game} /></View>
+            )}
           </Pressable>
         </ScrollView>
-        {moreBelow && (reading || (game?.chapterOver && allShown)) && (
-          <Pressable style={styles.more} accessibilityRole="button" onPress={() => scroll.current?.scrollToEnd({ animated: true })}>
+        {atPaper && (
+          // Keeps its place while hidden, so that the text above does not jump.
+          <Pressable style={[styles.more, !moreBelow && styles.hidden]} disabled={!moreBelow} accessibilityElementsHidden={!moreBelow}
+            importantForAccessibility={moreBelow ? "auto" : "no-hide-descendants"} accessibilityRole="button" onPress={() => scroll.current?.scrollToEnd({ animated: true })}>
             <Text style={styles.moreText}>Devamı aşağıda ▾</Text>
           </Pressable>
         )}
@@ -207,13 +221,16 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
           <Text style={styles.note}>Altı çizili kelimeye dokun, anlamını gör.</Text>
         )}
         {allShown && !busy && settings.proxy && turn?.source === "authored" && !turn.tappedLineId && (
-          <Text style={styles.note}>Model cevap vermedi, hazır metin gösterildi.</Text>
+          <Text style={styles.note}>Bu cevap hazır metinle geldi.</Text>
         )}
       </View>
       {game && <Past world={world} game={game} size={settings.textSize} visible={showPast} onClose={() => setShowPast(false)} />}
     </KeyboardAvoidingView>
   );
 }
+
+/** What the player wrote before the sentence stopped. */
+const unended = (text: string) => text.replace(/\s*(\.\.\.|…)\s*$/, "") + " ";
 
 /** True when the work has been running for a while. */
 function useLongWait(busy: boolean): boolean {
@@ -324,6 +341,7 @@ const styles = StyleSheet.create({
   },
   story: { flexGrow: 0, flexShrink: 1, minHeight: 110 },
   beats: { gap: 12, minHeight: 110 },
+  hidden: { opacity: 0 },
   more: { alignItems: "center", marginTop: -6 },
   moreText: { color: color.gold, fontSize: 14, paddingVertical: 4 },
   wait: { minHeight: TOUCH, flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "center" },
