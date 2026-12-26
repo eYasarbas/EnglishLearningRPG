@@ -30,6 +30,8 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       if (money < 0) throw new RuleError(`not enough money: has ${state.money}, needs ${-event.amount}`);
       return { ...state, money };
     }
+    case "paid":
+      return applyEvent(state, { type: "money_changed", amount: Math.max(0, (state.vars[event.var] ?? 0) - event.minus), reason: "pay" });
     case "item_added":
     case "item_removed": {
       assertInteger(event.count, "item count");

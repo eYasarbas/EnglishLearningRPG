@@ -3,39 +3,50 @@ import type {
   ConversationCard, DocumentCard, GameEvent, GameState, NegotiationCard,
   NegotiationMove, Reply, Resolution, SceneCard, Topic, World,
 } from "./types";
+import { allHold } from "./selector";
 import { RuleError } from "./state";
 
 export type PlayerAction =
   | { kind: "say"; reading: InterpretResponse }
   /** The answer stops in the middle, so there is nothing to read yet. */
   | { kind: "unfinished" }
-  | { kind: "tap_line"; lineId: string };
+  | { kind: "tap_line"; lineId: string }
+  | { kind: "go"; placeId: string };
 
 type TalkCard = ConversationCard | NegotiationCard;
 
 /** The topics that make sense at this moment. The first ones win. */
 export const openTopics = (card: SceneCard, state: GameState): Topic[] =>
   ("topics" in card ? card.topics.filter((t) =>
-    (!t.after || state.scene?.vars[`topic.${t.after}`]) && (!t.replyTo || state.scene?.vars[`now.${t.replyTo}`])) : []);
+    allHold(t.when, state) && (!t.after || state.scene?.vars[`topic.${t.after}`]) && (!t.replyTo || state.scene?.vars[`now.${t.replyTo}`])) : []);
 
 export function resolve(world: World, state: GameState, card: SceneCard, action: PlayerAction): Resolution {
   if (state.scene?.cardId !== card.id) throw new RuleError(`scene ${card.id} is not open`);
+  if (card.interaction === "day_plan") {
+    const place = action.kind === "go" ? card.places.find((p) => p.id === action.placeId && allHold(p.when, state)) : undefined;
+    if (!place) throw new RuleError("this scene needs a place");
+    return {
+      outcome: `The player goes here: ${place.label}.`, fallback: { beats: [] }, ended: place.id,
+      events: [...place.events, ...(card.outcomes[place.id] ?? []), { type: "scene_ended", cardId: card.id, outcome: place.id }],
+    };
+  }
   const scene = new SceneVars(state.scene.vars);
   if (card.interaction === "document") {
     if (action.kind !== "tap_line") throw new RuleError("this scene needs a tapped line");
     return resolveDocument(scene, card, action.lineId);
   }
-  if (action.kind === "tap_line") throw new RuleError("this scene needs an answer");
+  if (action.kind === "tap_line" || action.kind === "go") throw new RuleError("this scene needs an answer");
+  const misheard = card.misheard ?? world.misheard;
   // A misunderstanding costs nothing and never ends a scene.
-  if (action.kind === "unfinished") return scene.reply(card, "unfinished", world.unfinished);
+  if (action.kind === "unfinished") return scene.reply(card, "unfinished", misheard.unfinished);
   const { reading } = action;
   if (!reading.inEnglish) {
-    const result = scene.reply(card, "notEnglish", world.notEnglish);
+    const result = scene.reply(card, "notEnglish", misheard.notEnglish);
     const { corrected } = reading.language;
     return corrected ? { ...result, fallback: { ...result.fallback, hintStarters: [corrected] } } : result;
   }
   if (reading.confidence === "low" || !reading.language.meaningClear) {
-    return scene.reply(card, "askBack", world.askBack);
+    return scene.reply(card, "askBack", misheard.askBack);
   }
   return card.interaction === "negotiation"
     ? resolveNegotiation(scene, card, reading)
@@ -135,6 +146,9 @@ function resolveConversation(scene: SceneVars, card: ConversationCard, reading: 
   const general = !reaction.when || reaction.when.intents?.includes("ask");
   if (general && topic?.reply) {
     topic.use();
+    if (card.limit && !topic.reply.ends && scene.answered >= card.limit.answers) {
+      return withAnswer(scene.reply(card, "limit", card.limit.closing), topic.reply);
+    }
     return scene.reply(card, topic.id, topic.reply);
   }
 

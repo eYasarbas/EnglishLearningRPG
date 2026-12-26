@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyEvents, initialState, pickNextCard, pickOpening, resolve } from "@rpg/engine";
-import type { PlayerAction, SceneCard } from "@rpg/engine";
+import { allHold, applyEvents, initialState, pickNextCard, pickOpening, resolve } from "@rpg/engine";
+import type { GameState, PlayerAction, SceneCard } from "@rpg/engine";
 import type { InterpretResponse } from "@rpg/contracts";
 import { worlds } from "./index";
 import { reading } from "./testKit";
@@ -15,8 +15,9 @@ function random(seed: number) {
 const INTENTS = ["ask", "answer", "offer", "accept", "refuse", "threaten", "lie", "leave", "other"] as const;
 const ARGUMENTS = ["effort", "distance", "health", "risk", "fairness", "need", "skill", "friendship", "rival", "other", "none"] as const;
 
-function randomAction(card: SceneCard, r: ReturnType<typeof random>): PlayerAction {
+function randomAction(card: SceneCard, state: GameState, r: ReturnType<typeof random>): PlayerAction {
   if (card.interaction === "document") return { kind: "tap_line", lineId: r.pick(card.document.lines).id };
+  if (card.interaction === "day_plan") return { kind: "go", placeId: r.pick(card.places.filter((p) => allHold(p.when, state))).id };
   if (r.pick([true, false, false, false, false, false])) return { kind: "unfinished" };
   const answer: Partial<InterpretResponse> = {
     intent: r.pick(INTENTS), argument: r.pick(ARGUMENTS), tone: r.pick(["polite", "neutral", "neutral", "rude"]),
@@ -29,6 +30,7 @@ function randomAction(card: SceneCard, r: ReturnType<typeof random>): PlayerActi
 
 describe.each(Object.values(worlds))("1,000 random games in $id", (world) => {
   it("never break the rules and always reach the end", () => {
+    const paths = new Set<string>();
     const endings = new Set<string>();
     const seen = new Set<string>();
     for (let game = 0; game < 1000; game++) {
@@ -38,7 +40,7 @@ describe.each(Object.values(worlds))("1,000 random games in $id", (world) => {
         state = applyEvents(state, [{ type: "scene_started", cardId: card.id }, ...(pickOpening(state, card).events ?? [])]);
         let turns = 0;
         while (state.scene) {
-          const result = resolve(world, state, card, randomAction(card, r));
+          const result = resolve(world, state, card, randomAction(card, state, r));
           expect(JSON.stringify(result), `game ${game}`).not.toContain("{offer}");
           state = applyEvents(state, result.events);
           expect(++turns, `game ${game} is stuck in ${card.id}`).toBeLessThan(200);
@@ -47,9 +49,13 @@ describe.each(Object.values(worlds))("1,000 random games in $id", (world) => {
         seen.add(card.id);
       }
       expect(state.history.length).toBeGreaterThanOrEqual(2);
-      endings.add(state.history.map((h) => `${h.cardId}:${h.outcome}`).join(" > "));
+      paths.add(state.history.map((h) => `${h.cardId}:${h.outcome}`).join(" > "));
+      const ending = world.ending.variants.find((v) => allHold(v.when, state));
+      expect(ending, `game ${game} has no ending`).toBeDefined();
+      endings.add(ending!.id);
     }
+    expect([...endings].sort(), "every ending is reachable").toEqual(world.ending.variants.map((v) => v.id).sort());
     expect(seen.size, "every card is reachable").toBe(world.cards.length);
-    expect(endings.size).toBeGreaterThanOrEqual(10);
+    expect(paths.size).toBeGreaterThanOrEqual(10);
   });
 });

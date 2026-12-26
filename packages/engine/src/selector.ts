@@ -6,6 +6,7 @@ export function holds(condition: Condition, state: GameState): boolean {
   if ("not" in condition) return !holds(condition.not, state);
   if ("var" in condition) return (state.vars[condition.var] ?? 0) >= condition.min;
   if ("fact" in condition) return (state.knowledge.player ?? []).includes(condition.fact);
+  if ("ended" in condition) return state.history.some((h) => h.cardId === condition.ended && h.outcome === condition.outcome);
   return state.history.some((h) => h.cardId === condition.done);
 }
 

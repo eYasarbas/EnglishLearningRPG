@@ -15,12 +15,18 @@ function texts(world: World, card: SceneCard): Text[] {
     return [...openings, ...all("found", card.found), ...all("missed", card.missed),
       ...Object.entries(card.wrong).flatMap(([id, r]) => all(id, r))];
   }
+  if (card.interaction === "day_plan") return openings;
+  const misheard = card.misheard ?? world.misheard;
   return [
-    ...openings, ...all("pressed", card.pressed), ...all("askBack", world.askBack), ...all("notEnglish", world.notEnglish),
+    ...openings, ...all("pressed", card.pressed),
+    ...Object.entries(misheard).flatMap(([name, r]) => all(name, r)),
     ...card.topics.flatMap((t) => t.replies.flatMap((r, i) => all(`${t.id}.${i}`, r))),
     ...(card.interaction === "negotiation"
       ? Object.entries(card.moves).flatMap(([name, r]) => all(name, r))
-      : card.reactions.flatMap((r) => all(r.id, r))),
+      : [
+        ...card.reactions.flatMap((r) => all(r.id, r)), ...all("warning", card.patience.warning), ...all("closing", card.patience.closing),
+        ...(card.limit ? all("limit", card.limit.closing) : []),
+      ]),
   ];
 }
 
@@ -46,7 +52,10 @@ describe.each(Object.values(worlds))("$id", (world) => {
     });
 
     it("has fallback text that passes the same checks as generated text", () => {
-      const start = applyEvents(initialState(world), [{ type: "scene_started", cardId: card.id }]);
+      // What every opening reveals is known in the rest of the scene.
+      const always = (card.openings[0]!.events ?? []).filter((e) => e.type === "fact_revealed"
+        && card.openings.every((o) => o.events?.some((other) => other.type === "fact_revealed" && other.factId === e.factId)));
+      const start = applyEvents(initialState(world), [{ type: "scene_started", cardId: card.id }, ...always]);
       for (const t of texts(world, card)) {
         const state = applyEvents(start, t.events.filter((e) => e.type === "fact_revealed"));
         const fill = (s: string) => s.replaceAll("{offer}", "4");
@@ -61,12 +70,12 @@ describe.each(Object.values(worlds))("$id", (world) => {
       it("always has an answer, and never ends on an unclear one", () => {
         const last = card.reactions.at(-1)!;
         expect(last.when).toBeUndefined();
-        // Only a scene without patience, one that waits for a last word, may end on anything.
-        expect(last.ends === undefined).toBe(card.patience !== null);
-        if (card.patience) expect(Object.keys(card.outcomes)).toContain(card.patience.closing.ends);
+        expect(last.ends).toBeUndefined();
+        expect(Object.keys(card.outcomes)).toContain(card.patience.closing.ends);
+        if (card.limit) expect(Object.keys(card.outcomes)).toContain(card.limit.closing.ends);
       });
     }
-    if (card.interaction !== "document") {
+    if ("topics" in card) {
       it("ends only with known outcomes and never repeats itself in a row", () => {
         const replies: [string, Reply][] = [
           ["pressed", card.pressed],
@@ -74,7 +83,7 @@ describe.each(Object.values(worlds))("$id", (world) => {
         ];
         for (const [name, r] of replies) {
           if (r.ends) expect(Object.keys(card.outcomes)).toContain(r.ends);
-          else if (!["last_call", "refused_price"].includes(name) && !(name === "pressed" && !("moves" in card) && !card.patience)) {
+          else if (!["last_call", "refused_price"].includes(name)) {
             expect(r.says.length, name).toBeGreaterThan(1);
           }
         }

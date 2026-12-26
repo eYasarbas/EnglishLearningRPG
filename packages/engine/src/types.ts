@@ -9,6 +9,8 @@ export type Interaction =
 /** Every change to the world is one of these. Only the rules create them. */
 export type GameEvent =
   | { type: "money_changed"; amount: number; reason: string }
+  /** Pays what a variable says, without the part that was paid before. */
+  | { type: "paid"; var: string; minus: number }
   | { type: "item_added" | "item_removed"; itemId: string; count: number }
   | { type: "relationship_changed"; npcId: string; axis: Axis; delta: number }
   | { type: "fact_revealed"; factId: string; knowerId: string }
@@ -49,6 +51,8 @@ export type Condition =
   | { var: string; min: number }
   | { not: Condition }
   | { done: string }
+  /** The scene ended with this outcome. */
+  | { ended: string; outcome: string }
   | { anyOf: Condition[] };
 
 /** Text written by hand. Used when no model is available or its answer is rejected. */
@@ -84,6 +88,8 @@ export interface Topic {
   hint: string;
   /** Finds the topic without a model. Matched against lowercase text without contractions. */
   pattern: RegExp;
+  /** Fits only while all of these hold. */
+  when?: Condition[];
   /** Fits only after he has answered this other topic in the same scene. */
   after?: string;
   /** Open only for the answer that comes right after this topic. */
@@ -121,7 +127,16 @@ interface CardBase {
   outcomes: Record<string, GameEvent[]>;
 }
 
+/** What a character says when an answer cannot be read. */
+export interface Misheard {
+  askBack: Reply;
+  unfinished: Reply;
+  notEnglish: Reply;
+}
+
 interface TalkBase extends CardBase {
+  /** Left out when the world's own replies fit the character. */
+  misheard?: Misheard;
   topics: Topic[];
   /** When a topic has no replies left. */
   pressed: Reply;
@@ -136,6 +151,8 @@ export interface ConversationCard extends TalkBase {
    * Questions are free.
    */
   patience: { turns: number; warning: Reply; closing: Reply };
+  /** Time runs out after this many answered topics. The last one is still answered. */
+  limit?: { answers: number; closing: Reply };
 }
 
 export type Argument = Exclude<InterpretResponse["argument"], "none">;
@@ -168,7 +185,23 @@ export interface DocumentCard extends CardBase {
   missed: Reply;
 }
 
-export type SceneCard = ConversationCard | NegotiationCard | DocumentCard;
+export interface Place {
+  id: string;
+  /** Shown on the button, in simple English. */
+  label: string;
+  teaser: string;
+  when?: Condition[];
+  events: GameEvent[];
+}
+
+/** The player chooses where to go. The scene there begins at once. */
+export interface PlanCard extends CardBase {
+  interaction: "day_plan";
+  promptTr: string;
+  places: Place[];
+}
+
+export type SceneCard = ConversationCard | NegotiationCard | DocumentCard | PlanCard;
 
 export interface CharacterDef {
   id: string;
@@ -194,6 +227,17 @@ export interface Phrase {
   english: string;
 }
 
+/** One way the chapter can end. */
+export interface Ending {
+  id: string;
+  when: Condition[];
+  titleTr: string;
+  textTr: string;
+  nextTr: string;
+  /** How to find it. Shown while the player has not seen it. */
+  hintTr: string;
+}
+
 export interface World {
   id: string;
   title: string;
@@ -203,15 +247,16 @@ export interface World {
   locations: { id: string; name: string; description: string }[];
   facts: FactDef[];
   cards: SceneCard[];
-  /** When an answer makes no sense to the character. */
-  askBack: Reply;
-  /** When the player stops in the middle of a sentence. */
-  unfinished: Reply;
-  /** When the player writes in another language. */
-  notEnglish: Reply;
+  misheard: Misheard;
   phrases: Phrase[];
   /** Shown when no scene is left. */
-  ending: { titleTr: string; nextTr: string; traces: { when: Condition[]; textTr: string }[] };
+  ending: { titleTr: string; traces: { when: Condition[]; textTr: string }[]; variants: Ending[] };
+  /** Tells the player at once that the story will remember something. */
+  marks: { flag: string; textTr: string }[];
+  /** A natural way to say it, by card and then by topic id or "@intent". */
+  sayings: Record<string, Record<string, string>>;
+  /** Expressions that mean something else than their words. Lowercase, without the last punctuation mark. */
+  expressions: Record<string, string>;
   /** Word forms in the scenes and their Turkish meaning. */
   glossary: Record<string, string>;
   initialState: Omit<GameState, "scene" | "history">;

@@ -245,7 +245,7 @@ function readIntent(
     return question ? "ask" : "answer";
   }
 
-  if (noWork) return yes || NEEDS_SOMETHING.test(t) ? null : "leave";
+  if (noWork) return yes ? null : !NEEDS_SOMETHING.test(t) ? "leave" : topicId ? "answer" : null;
   if (yes) {
     if (LATER.test(t)) return null;
     if (question && /\bbut\b/.test(t) && !wish) return "ask";

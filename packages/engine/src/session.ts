@@ -2,7 +2,7 @@ import type {
   Beat, CefrLevel, InterpretRequest, InterpretResponse, NarrateRequest, NarrateResponse,
 } from "@rpg/contracts";
 import { buildNarrateRequest, findNarrationProblem } from "./narration";
-import { isUnfinished, readLocally } from "./localReader";
+import { isUnfinished, plain, readLocally } from "./localReader";
 import { openTopics, resolve } from "./resolve";
 import type { PlayerAction } from "./resolve";
 import { pickNextCard, pickOpening } from "./selector";
@@ -22,6 +22,12 @@ export interface Turn {
   source: "model" | "authored" | null;
   fallback: AuthoredBeats;
   language: InterpretResponse["language"] | null;
+  /** Another natural way to say what the player said. Left out when there was a correction. */
+  saying?: string;
+  /** What this turn changed for good, ready to show. */
+  changes?: { money: number; marks: string[] };
+  /** The place the player chose to get to this scene. */
+  wentTo?: string;
 }
 
 export interface SavedCampaign {
@@ -194,32 +200,55 @@ export class GameSession {
     mode: "normal" | "offline" = "normal",
   ): Promise<Turn> {
     const { outcome, events, fallback } = resolve(this.options.world, this.current, card, action);
+    const saying = action.kind === "say" ? this.naturalWay(card, action.reading, playerText ?? "") : undefined;
     return this.commit({
       id: this.options.newId(), cardId: card.id, playerText,
       tappedLineId: action.kind === "tap_line" ? action.lineId : null,
-      outcome, beats: null, hintStarters: [], source: null, fallback, language,
+      outcome, beats: null, hintStarters: [], source: null, fallback, language, ...(saying && { saying }),
     }, events, mode);
   }
 
-  private async openNext(): Promise<void> {
-    const card = pickNextCard(this.current, this.options.world.cards);
+  private naturalWay(card: SceneCard, reading: InterpretResponse, playerText: string): string | undefined {
+    const { language, intent, topicId, inEnglish, confidence } = reading;
+    if (!inEnglish || confidence === "low" || language.corrected || language.issues.length > 0) return undefined;
+    const sayings = this.options.world.sayings[card.id];
+    const saying = sayings?.[topicId ?? ""] ?? sayings?.[`@${intent}`];
+    const letters = (text: string) => plain(text).replace(/[^a-z0-9]/g, "");
+    return saying && !letters(playerText).includes(letters(saying)) ? saying : undefined;
+  }
+
+  /** Goes to a place. The scene there opens in the same turn. */
+  async goTo(placeId: string): Promise<void> {
+    await this.exclusive(async () => {
+      const { events } = resolve(this.options.world, this.current, this.requireCard(), { kind: "go", placeId });
+      await this.openNext(events, placeId);
+    });
+  }
+
+  private async openNext(before: GameEvent[] = [], wentTo?: string): Promise<void> {
+    const state = applyEvents(this.current, before);
+    const card = pickNextCard(state, this.options.world.cards);
     if (!card) throw new RuleError("no scene is available");
-    const opening = pickOpening(this.current, card);
+    const opening = pickOpening(state, card);
     await this.commit({
       id: this.options.newId(), cardId: card.id, playerText: null, tappedLineId: null,
       outcome: opening.outcome, beats: null, hintStarters: [], source: null,
-      fallback: opening.fallback, language: null,
+      fallback: opening.fallback, language: null, ...(wentTo && { wentTo }),
     }, [
+      ...before,
       { type: "scene_started", cardId: card.id },
-      ...(card.locationId && card.locationId !== this.current.locationId
+      ...(card.locationId && card.locationId !== state.locationId
         ? [{ type: "location_changed", locationId: card.locationId } as const] : []),
       ...(opening.events ?? []),
     ]);
   }
 
-  private async commit(turn: Turn, events: GameEvent[], mode: "normal" | "offline" = "normal"): Promise<Turn> {
+  private async commit(bare: Turn, events: GameEvent[], mode: "normal" | "offline" = "normal"): Promise<Turn> {
     if (this.stop.signal.aborted) throw new RuleError("the session is closed");
     const next = applyEvents(this.current, events);
+    const marks = this.options.world.marks.filter((m) => next.flags[m.flag] && !this.current.flags[m.flag]).map((m) => m.textTr);
+    const money = next.money - this.current.money;
+    const turn = marks.length > 0 || money !== 0 ? { ...bare, changes: { money, marks } } : bare;
     await this.options.store.commitTurn(this.campaignId, this.log.length + 1, turn, events, next);
     this.current = next;
     this.log.push(turn);

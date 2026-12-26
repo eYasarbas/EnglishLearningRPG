@@ -122,8 +122,10 @@ describe("what the narrator may know", () => {
 
   it("is never told a secret or the merchant's limit", () => {
     for (const c of world.cards) {
-      const sent = JSON.stringify(request(inScene(c.id), c));
-      for (const fact of world.facts.filter((f) => f.secret)) {
+      const state = inScene(c.id);
+      const sent = JSON.stringify(request(state, c));
+      const told = applyEvents(state, pickOpening(state, c).events ?? []).knowledge.player!;
+      for (const fact of world.facts.filter((f) => f.secret && !told.includes(f.id))) {
         expect(sent).not.toContain(fact.statement);
         for (const word of fact.leakWords) expect(sent.toLowerCase()).not.toMatch(new RegExp(`\\b${word}\\b`));
         expect(NarrateRequest.safeParse(request(inScene(c.id), c)).success).toBe(true);

@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GameSession, openStore } from "@rpg/engine";
+import { allHold, GameSession, openStore } from "@rpg/engine";
 import type { GameState, Performer, SessionOptions, SqlDatabase } from "@rpg/engine";
 import { InterpretRequest, NarrateRequest } from "@rpg/contracts";
 import type { NarrateResponse } from "@rpg/contracts";
@@ -29,6 +29,19 @@ describe("a whole game without a model", () => {
     game = await reopen();
     expect(game.card).toBeNull();
     await game.continueStory();
+    expect(game.card?.id).toBe("ch1.the_village");
+    await expect(game.goTo("castle")).rejects.toThrow("needs a place");
+    await game.goTo("well");
+    expect(game.turns.at(-1)).toMatchObject({ cardId: "ch1.the_well", wentTo: "well" });
+    game = await reopen();
+    const why = await game.say("Why did you stop singing?");
+    expect(why.changes?.marks).toHaveLength(1);
+    expect(why.saying).toBeDefined();
+    await game.say("Can I carry the buckets for you?");
+    await game.say("Thank you. Goodbye.");
+    await game.continueStory();
+    await game.goTo("market");
+    expect(game.card?.id).toBe("ch1.the_deal");
     await game.say("Three coins aren't enough. I want four, the sacks are heavy.");
     expect(game.state.vars.agreed_pay).toBe(4);
 
@@ -44,9 +57,18 @@ describe("a whole game without a model", () => {
     await game.say("Why does grain need water?");
 
     game = await reopen();
+    await game.continueStory();
+    await game.say("I'm sorry, I can't help you.");
+    expect(game.card?.id, "a sad end is asked about twice").toBe("ch1.the_last_sack");
+    await game.say("No, I'll take you to the guards.");
+    await game.say("Yes, I'll show them the paper.");
+
+    game = await reopen();
     expect(game.chapterOver).toBe(true);
-    expect(game.state.flags).toMatchObject({ hired: true, found_the_line: true, confronted: true });
-    expect(game.turns).toHaveLength(9);
+    expect(game.state.flags).toMatchObject({ hired: true, knows_back_door: true, found_the_line: true, confronted: true, saved_him: true });
+    expect(world.ending.variants.find((v) => allHold(v.when, game.state))?.id).toBe("guards_yes");
+    // Ten, and one paid before the work.
+    expect(game.state.money).toBe(11);
   });
 
   it("records the player's mistakes once", async () => {
@@ -155,6 +177,7 @@ describe("when something goes wrong", () => {
     expect(before.length).toBeGreaterThan(0);
     await game.say("Yes");
     await game.continueStory();
+    await game.goTo("market");
     await game.say("Yes");
     await game.continueStory();
     calls = 0;
