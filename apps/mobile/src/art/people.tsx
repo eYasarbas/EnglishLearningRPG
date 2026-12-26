@@ -216,7 +216,7 @@ function Perrin(props: Props) {
         <Path d="M-84 520 Q-90 118 -48 86 L-16 70 H16 L48 86 Q90 118 84 520Z" fill="#77705C" />
         <Path d="M-30 80 L0 116 L30 80 L20 72 H-20Z" fill="#CFC3A6" /><Path d="M-6 96 l12 12 M6 96 l-12 12" stroke="#5E5846" strokeWidth={3} />
         <Path d="M-62 230 l26 -6 l4 30 l-26 5z" fill="#8F6A48" /><Path d="M-62 230 l26 -6 l4 30 l-26 5z" stroke="#4B3A2A" strokeWidth={2} strokeDasharray="4 4" fill="none" />
-        <Arms x={80} y={166} sleeve="#857E68" fold="#565040" skin={look.skin} shade={look.shade} />
+        <Arms x={70} y={166} sleeve="#857E68" fold="#565040" skin={look.skin} shade={look.shade} />
         {/* His half of the bird. */}
         <Path d="M-4 154 Q10 130 34 136 Q26 142 24 154 Q12 162 -4 154Z" fill="#B98A54" /><Path d="M4 150 Q14 140 24 142" stroke="#7C5732" strokeWidth={2.4} fill="none" />
         <Path d="M-14 50 H14 L18 78 Q0 90 -18 78Z" fill={look.shade} />

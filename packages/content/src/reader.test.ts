@@ -316,7 +316,7 @@ describe("corrections without a model", () => {
     "Do you like me?",
     "It scared me.", "I heard it and it scared me.", "One of you knows.", "The man beside you wants money.", "I hear that he left yesterday.",
     "Can I see what you bought yesterday?", "When we go, will you come?", "Are you like my mother?", "Are you like the merchant?", "Is he live music?",
-    "Does the sack need water?", "Did Colette know him?", "I have mother's letter", "Does everybody know him?", "I let Rolf sleep here.",
+    "Does the sack need water?", "Did Colette know him?", "I have mother's letter", "Does everybody know him?", "I let Rolf sleep here.", "I saw everybody go home.", "Perrin look at me!", "Rolf help him!", "When we go will you come?",
   ])("leaves alone: %s", (text) => expect(findMistakes(text).issues).toEqual([]));
   it.each([
     ["I go to church yesterday", "I went to church yesterday"],

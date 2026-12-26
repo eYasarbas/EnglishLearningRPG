@@ -105,7 +105,16 @@ describe("The last sack", () => {
   ])("does not end on: %s", (text) => expect(last(text).ended).toBeNull());
   it.each([
     "I don't know what to do", "Of course I won't leave you", "OK, don't cry", "Yes, I will help you", "Yes, stay here", "ok, let's go", "Yes. No! Wait",
+    "I don't leave you because you are a child", "I do want to help because I like you", "OK, I'll take you because you are small", "I don't know, because I'm scared", "OK, we have to leave now",
   ])("leaves nobody behind on: %s", (text) => expect(last("I can't help you", text).ended).toBeNull());
+  it.each(["Yes, goodbye", "Yes, I am leaving", "I am leaving you here", "Yes, I have no choice", "Yes, because I can't help you", "Yes, I have to go"])(
+    "leaves him on: %s", (text) => expect(last("I can't help you", text).ended).toBe("delivered"));
+  it("reads a long repeated answer at once", () => {
+    const start = Date.now();
+    last("I can't help you", "yes " + "I'm sure ".repeat(32));
+    last("I'll tell the guards", "yes " + "I'm sure ".repeat(32));
+    expect(Date.now() - start).toBeLessThan(500);
+  });
   it.each(["OK, not the guards", "OK, let's hide", "Yes, they are bad", "Yes, tell me about them"])(
     "calls no guards on: %s", (text) => expect(last("I'll tell the guards", text).ended).toBeNull());
 

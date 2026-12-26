@@ -22,16 +22,16 @@ const end = (ends: string, outcome: string, list: Beat[], place?: string, cast?:
   reply(outcome, [beats(list)], { ends, ...(cast && { cast }), ...(place && { events: [to(place)] }) });
 const topic = (id: string, hint: string, pattern: RegExp, replies: Topic["replies"], more: Partial<Topic> = {}): Topic => ({ id, hint, pattern, replies, ...more });
 
-const YES = "^(?:yes|yeah|yep|ok|sure|of course|i do|i am sure|i have to|i must)\\b";
+const YES = "^(?:yes|yeah|yep|ok|sure|of course(?! not)|i do(?! not| want)|i am sure|i have to|i must)\\b";
 const NO = /^(no|never|of course not)\b/;
 const REFUSES = "(?!.*\\b(?:not(?! afraid)|no|never|but|hide|bad)\\b)(?!.*\\?)";
-const REST = "(?:\\W+(?:yes|ok|sure|please|sorry|really|now|i (?:am|do|have to|must|will|am sorry|am sure)|we (?:do|will|must|have to)))*\\W*$";
+const REST = "(?:\\W+(?:yes|ok|sure|please|sorry|really|now|i (?:am|do|have to|must|will)|of course|we (?:do|will|must|have to)))*\\W*$";
 /** Only a clear yes leaves the boy. "OK, I will help you" and "OK, don't cry" are none. Being asked again costs little. */
-const LEAVES = new RegExp(`${YES}(?:${REST}|(?!.*\\b(?:will not|never|not want to|(?<!not )help you|with (?:you|me)|together)\\b).*\\b(?:because|i am leaving|(?:have to|must|want to|will) (?:go|leave)(?! with)|(?:need|want) (?:the |my )?(?:money|coins)|good ?bye)\\b)`);
+const LEAVES = new RegExp(`${YES}(?:${REST}|(?!.*\\b(?:never|not(?! (?:help|want to (?:help|die)|my|a hero|strong|brave|have))|take you|(?<!not (?:want to )?)help|with (?:you|me)|together|we)\\b).*\\b(?:because|i am leaving(?: you)?(?: here)?|no choice|(?:have to|must|want to|will) (?:go|leave)(?! with)|(?:need|want) (?:the |my )?(?:money|coins)|good ?bye)\\b)|^(?:sorry )?i am leaving(?: you)?(?: here)?\\W*$`);
 /** A clear yes to the guards. "OK, not the guards" is none. */
-const TRIES = new RegExp(`${YES}${REFUSES}(?:${REST}|.*\\b(?:try|show|tell(?! me)|call|trust|paper|letter|proof|because|go|do it|want (?:that|it|to))\\b)|^i think so\\W*$|^let us (?:do it|try)\\b|^(?:we|i) (?:can|will|must|want to|have to) (?:try|do it)\\b`);
+const TRIES = new RegExp(`${YES}${REFUSES}(?:${REST}|.*\\b(?:try|show|tell(?! me)|call|trust (?:them|him)|paper|letter|proof|because|go|do it|want (?:that|it|to))\\b)|^i think so\\W*$|^let us (?:do it|try)\\b|^(?:we|i) (?:can|will|must|want to|have to) (?:try|do it)\\b`);
 /** The player takes it back: they stay with the boy. */
-const CARES = new RegExp(`${NO.source}|\\b(?:i|we|let us|let me)\\b (?:(?!not\\b|never\\b)\\w+ ){0,3}(?:help you|stay (?:with|here|together)|save you|take you)\\b|\\btogether\\b|\\bnot (?:(?:going|want) to )?leave\\b|\\bnever leave\\b|\\bnot (?:be )?(?:cry|worry|afraid|sad)\\b`);
+const CARES = new RegExp(`${NO.source}|^well no\\b|\\bchanged? my mind\\b|\\b(?:i|we|let us|let me)\\b (?:(?!not\\b|never\\b)\\w+ ){0,3}(?:help you|stay (?:with|here|together)|save you|take you)\\b|\\btogether\\b|\\bnot (?:(?:going|want) to )?leave\\b|\\bnever leave\\b|\\bnot (?:be )?(?:cry|worry|afraid|sad)\\b`);
 /** Somewhere, but he does not say where. */
 const COME_ON = /\b(follow me|come (with me|on)|get out|escape|(let us|we (can|must|should|will|have to|need to)) (go|leave|hide|move)|take you|save you|hide)\b|^(ok )?(go|leave|hide|now)\W*$/;
 const PRIEST = "church|priest|father martin|martin";
@@ -184,7 +184,7 @@ export const theLastSack: ConversationCard = {
       reply("The player throws a piece of wood past Rolf, out of the door. He sees it and goes out to look. The door is free, but not for long.", [beats([
         sound("A piece of wood flies past the big man and out of the door."), tell("Rolf thinks about it. It takes a long time. Then he goes out to look."), perrin("concerned", "He'll be back soon. Where do we go?"),
       ], WHERE_TO)], { events: [flag("way_out"), to("warehouse")] }),
-    ], { when: BLOCKED, unless: /\b(tell|say|there is|merchant|not)\b/ }),
+    ], { when: BLOCKED, unless: /^(what|who)\b|\b(tell|say|there is|merchant|not)\b/ }),
     topic("distract", "The player sends Rolf away, calls him, lies to him or makes a noise.", /\b(tell|talk to|speak to|call|ask|send|hey|hello)\b.*\b(rolf|him|the (big )?man)\b|\brolf\b.*\b(merchant|boss|horse|cart|fire|go|come|outside|wants|needs|call\w*)\b|\bthe merchant (wants|needs|is calling|calls)\b|\b(noise|throw|stone|fire|distract)\b|^rolf\b/, [
       reply("The player shouts something to Rolf. He thinks for a long time, and then he goes out to look. The door is free, but not for long.", [beats([
         tell("You shout to Rolf. He thinks about your words. It takes a long time. Then he goes out to look."), perrin("concerned", "He'll be back soon. Where do we go?"),
@@ -196,7 +196,7 @@ export const theLastSack: ConversationCard = {
       ], DOOR)]),
     ], { when: BLOCKED }),
     ...["bribe", "bribe_low"].map((id) => topic(`pays_${id}`, "The player pays Rolf the five coins.",
-      /^(yes|yeah|ok|sure|deal|fine|agreed|of course|here)(\W+(rolf|please|sir|deal|ok|yes|we do|we pay|i do|i (will )?pay))*\W*$|\b(take|here (is|are|you are)|give (him|you|rolf)|pay|have|for you)\b.*\b(it|them|this|these|coins|money|five|5)\b|\b(i|we|will|let us) pay\b|^(ok |yes )?(five|5)( coins)?\W*$|\bhere you are\b/, [
+      /^(yes|yeah|ok|sure|deal|fine|agreed|of course|here)(\W+(rolf|here|please|sir|deal|ok|yes|we do|we pay|i do|i (will )?pay))*\W*$|\b(take|here (is|are|you are)|give (him|you|rolf)|pay|have|for you)\b.*\b(it|them|this|these|coins|money|five|5)\b|\b(i|we|will|let us) pay\b|^(ok |yes )?(five|5)( coins)?\W*$|\bhere you are\b/, [
         reply("The player pays Rolf five coins. He remembers that he is hungry, and goes away. The door is free.", [beats([
           tell("Five coins. Rolf counts them twice. Then he remembers that he is hungry, and goes away."), perrin("happy", "Nobody ever paid for me. Not like that. Where do we go?"),
         ], WHERE_TO)], { events: [{ type: "money_changed", amount: -5, reason: "paid Rolf" }, flag("way_out"), to("warehouse")] }),
@@ -304,7 +304,7 @@ export const theLastSack: ConversationCard = {
         tell("No bread, no map, two halves of a bird, and a whole village behind you."),
       ], "forest"),
     ], { unless: ONLY_ASKS }),
-    topic("colette", "The player wants to go to Colette or the woman at the well.", /\b(colette|woman|well)\b/, [
+    topic("colette", "The player wants to go to Colette or the woman at the well.", /\b(colette|woman)\b|\b(the|a) well\b/, [
       reply("The boy says that the merchant's men know every house. Colette has only one room and two loud neighbours.", [beats([perrin("concerned", "The woman with the buckets? Her house has one room, and he looks in every house.")], WHERE_TO)]),
     ]),
     topic("hide_near", "The player wants to hide in a house, behind the barrels, in the warehouse or near here.", /\b(houses?|barrels?|warehouse|cart|village|market)\b|\b(hide|hiding|stay) (\w+ )?(here|near)\b|\bi know (a|one|another) (\w+ )?place\b/, [

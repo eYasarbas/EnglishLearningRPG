@@ -238,7 +238,7 @@ const PATTERNS: Pattern[] = [
     find: re(`${START}what\\s+is\\s+happened\\b`), fix: () => "what happened", topicId: "question_words", noteTr: "Olmuş bitmiş olay what happened ile sorulur.",
   },
   {
-    find: re(`${START}(where|how|when)\\s+(we|I)\\s+(go|start|sleep|begin|help)\\b(?=[^.!?,]*\\?|\\s*$)`),
+    find: re(`${START}(where|how|when)\\s+(we|I)\\s+(go|start|sleep|begin|help)\\b(?![^.!?]*\\b(?:will|can|do) you\\b)(?=[^.!?,]*\\?|\\s*$)`),
     fix: (m) => `${lower(m[1])} do ${lower(m[2]) === "i" ? "I" : "we"} ${lower(m[3])}`, topicId: "question_words", noteTr: "Soruda özneden önce do gelir.",
   },
   {
@@ -297,7 +297,7 @@ const PATTERNS: Pattern[] = [
     topicId: "past_simple", noteTr: "Yesterday geçmişi anlatır, fiil de geçmiş olur.",
   },
   {
-    find: /(?<!\b(?:does|did|let|make|can|will|should|must)\s)\b(every(?:body|one))\s+(know|want|need|say|look|go)\b/i, fix: (m) => `${m[1]} ${thirdPerson(lower(m[2]))}`, topicId: "present_simple", noteTr: "Everybody tekildir, fiil -s alır.",
+    find: /(?<!\b(?:does|did|let|make|can|will|should|must|see|saw|hear|heard|made|help)\s)\b(every(?:body|one))\s+(know|want|need|say|look|go)\b/i, fix: (m) => `${m[1]} ${thirdPerson(lower(m[2]))}`, topicId: "present_simple", noteTr: "Everybody tekildir, fiil -s alır.",
   },
   {
     find: /(?<=^|[.!?,]\s*|\b(?:because|but|and)\s+)(we|you|they)\s+was\b/i, fix: (m) => `${lower(m[1])} were`, topicId: "to_be", noteTr: "We, you ve they ile were kullanılır.",
@@ -311,7 +311,7 @@ const PATTERNS: Pattern[] = [
     topicId: "past_simple", noteTr: "Yesterday geçmişi anlatır, fiil de geçmiş olur.",
   },
   {
-    find: /(?<=^|[.!?,]\s*|\b(?:because|but|and)\s+)(the\s+(?:last\s+)?sack|colette|perrin|rolf|jeanne)\s+(need|want|know|say|look|live|sleep|work|help)\b(?!\s+(?:me|us)\b)/i,
+    find: /(?<=^|[.!?,]\s*|\b(?:because|but|and)\s+)(the\s+(?:last\s+)?sack|colette|perrin|rolf|jeanne)\s+(need|want|know|live)\b/i,
     fix: (m) => `${m[1]} ${thirdPerson(lower(m[2]))}`, topicId: "present_simple", noteTr: "Tek bir kişi ya da şey için fiile -s gelir.",
   },
   { find: /\bhow\s+many\s+money\b/i, fix: () => "how much money", topicId: "question_words", noteTr: "Money sayılmaz, how much ile sorulur." },

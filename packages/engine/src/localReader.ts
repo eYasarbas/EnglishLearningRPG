@@ -30,6 +30,8 @@ export function readLocally(
   const parts = splitAnswer(t);
   const amount = scene.offer === null ? readAmount(t, 0) : readAmount(t, scene.offer);
   const intent = readIntent(t, parts, amount, topicId, scene.offer !== null);
+  // An answer to the question just asked is read by that question alone.
+  if (!intent && topicId && scene.topics.find((topic) => topic.id === topicId)?.replyTo) return { ...base, intent: "answer", topicId, confidence: "medium", language: findMistakes(text) };
   if (!intent) return base;
   if (intent === "answer" && !topicId && !rude && !KNOWN.test(t)) return base;
 
