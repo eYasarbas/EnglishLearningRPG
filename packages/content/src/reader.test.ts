@@ -273,6 +273,7 @@ describe("corrections without a model", () => {
     ["I don't remember nothing", ["don't remember nothing", "don't remember anything"]], ["because sacks is heavy", ["sacks is", "sacks are"]],
     ["Are there a man inside?", ["Are there a", "Is there a"]], ["How much heavy", ["How much heavy", "How heavy"]], ["I dont know", ["dont", "don't"]],
     ["i am look for work", ["i am look", "I'm looking"]], ["I am looking for a work", ["a work", "a job"]], ["How far it is?", ["How far it is", "How far is it"]], ["He is bad man", ["He is bad man", "He is a bad man"]], ["becouse I am tired", ["becouse", "Because"]],
+    ["i want go home", ["i want go", "I want to go"]], ["i am not understand", ["i am not understand", "I don't understand"]],
     ["Sack is move", ["Sack is move", "Sack is moving"]], ["I not remember", ["I not remember", "I don't remember"]],
     ["The sacks very heavy", ["The sacks very heavy", "The sacks are very heavy"]],
   ])("%s", (text, [quote, fix]) => {
@@ -289,6 +290,67 @@ describe("corrections without a model", () => {
     "This is a three coin job.", "I have a 5 years old son", "One of the sacks is moving.", "What is in the sacks is my business.",
     "I want him to stay and he wants money", "When I am tired, I sleep.", "There are a lot of sacks.", "I want to help.",
     "Can you tell me what I'm doing here?", "That is why I am asking", "Do you know who I am working for?", "How many heavy sacks?", "He come yesterday",
-    "I know how far it is.", "You have a good horse.", "You have a horse, right?", "He is a bad man.", "It is a work of art.", "I am going.",
+    "I know how far it is.", "You have a good horse.", "You have a horse, right?", "He is a bad man.", "It is a work of art.", "I am going.", "This is poor man's bread.", "I need help.",
   ])("leaves alone: %s", (text) => expect(findMistakes(text).issues).toEqual([]));
+});
+
+// The game offers hints without an end. However the player finishes one, the scene must not end against the words.
+describe("finishing the game's own hints", () => {
+  const wrong = (...texts: string[]) => play("ch1.is_something_wrong", ...texts);
+  const back = (...texts: string[]) => play("ch1.he_comes_back", ...texts);
+
+  it.each([
+    "Yes, I'm looking for my home", "Yes, I'm lost. Where am I?", "Yes, I want to go home", "Yes, I'm looking for my family",
+    "Yes, I'm looking for a doctor", "Yes, I need help", "Yes, I have a question", "Ok, is it dangerous?",
+    "If I take the job, how much?", "I take it back", "I was looking for work but now I want to go home",
+  ])("is no yes to the work: %s", (text) => expect(stranger(text).ended).toBeNull());
+
+  it("explains the danger of English when asked about it", () => {
+    for (const text of ["Why is it dangerous?", "Is it dangerous?", "Why is it dangerous to speak English?"]) expect(stranger(text).said, text).toContain("lost the war");
+  });
+
+  it.each(["I can't carry them, they are too heavy", "I can't carry the sacks", "I can't, it's too heavy"])("asks for more, and does not leave: %s", (text) =>
+    expect(deal(text)).toMatchObject({ ended: null, offer: 4 }));
+  it.each(["Ok, I have a question", "Ok, one question", "Okay, I have one condition", "Ok, I'm listening", "OK, but no tricks"])("is no deal yet: %s", (text) =>
+    expect(deal(text).ended).toBeNull());
+  it.each(["3 coins? Yes.", "Very good", "I like it, 3 coins", "My answer is yes", "Ok, no problem"])("is a deal: %s", (text) =>
+    expect(deal(text).ended).toBe("agreed"));
+
+  it("laughs only at a price far above the limit", () => {
+    const texts = ["I am poor, 8 coins", "I am tired, 7 coins", "The way is long, 7 coins"];
+    expect(deal(...texts, "One more, because I am strong").said).toContain("still 6 coins");
+    expect(deal(...texts, "20 coins, because I am strong").said).toContain("donkey");
+  });
+
+  it.each([
+    "No, nothing. I'm reading the list", "No, the list is fine", "I don't think anything is wrong", "Here is your list",
+    "Yes, let's go", "Yes, I can carry them", "I'm not afraid", "No, I don't have a problem", "I don't understand the list",
+  ])("hides it: %s", (text) => expect(wrong(text).ended).toBe("covered"));
+  it.each(["Yes, I don't understand", "Is there a problem?", "The road is strange"])("does not end on: %s", (text) => expect(wrong(text).ended).toBeNull());
+  it.each(["Yes", "Yes, there is.", "The list is strange", "There is a problem with the list", "No, but why does a sack need water?", "No. Who is in the sack?", "What was that?"])(
+    "says it openly: %s", (text) => expect(wrong(text).ended).toBe("confronted"));
+
+  it.each(["No, I want more", "No, I want 5", "No, 3", "No, give me more", "Two? No", "It's not enough", "Two is not enough", "Too little", "Thanks", "I need the money"])(
+    "goes on bargaining for the letter: %s", (text) => {
+      expect(back("How much?", text).ended).toBeNull();
+      expect(back("How much?", text, "Yes").ended).toBe("sold");
+    });
+  it.each(["ok take", "take", "I'll take the two coins", "I accept your offer", "Two coins is good, I need the money", "Two is enough", "ok 2"])(
+    "sells the letter: %s", (text) => expect(back("How much?", text).ended).toBe("sold"));
+  it("lets the player keep the letter after his last word", () => {
+    expect(back("How much?", "No, I want five", "No, I want four", "No, I want three").ended).toBe("kept");
+    expect(back("How much?", "No").ended).toBe("kept");
+  });
+  it("hears if the player can read", () => {
+    expect(back("Why do you want it?", "No, I can't")).toMatchObject({ ended: null, said: expect.stringContaining("don't read") as string });
+    expect(back("Why do you want it?", "Yes, I can").ended).toBe("confronted");
+  });
+
+  it("reads a long, senseless answer quickly", () => {
+    const start = performance.now();
+    for (const word of ["thank", "thanks", "yes", "no", "take", "coins", "two", "i", "not", "please", "good", "the"]) {
+      for (const go of [stranger, deal, wrong, (t: string) => back("How much?", t)]) go(`${`${word} `.repeat(300 / (word.length + 1))}x`);
+    }
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
 });

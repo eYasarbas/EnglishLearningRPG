@@ -83,6 +83,14 @@ const PATTERNS: Pattern[] = [
     fix: (m) => `${SHORT[lower(m[1])] ?? lower(m[1])} ${lower(m[2])} anything`, topicId: "present_simple", noteTr: "Fiil olumsuzsa nothing yerine anything gelir.",
   },
   {
+    find: /\bI\s+(want|need)\s+(go|eat|carry|know|see|buy|come|live)\b/i,
+    fix: (m) => `I ${lower(m[1])} to ${lower(m[2])}`, topicId: null, noteTr: "Want ve need'den sonraki fiilden önce to gelir.",
+  },
+  {
+    find: /\bI(?:['’]?m|\s+am)\s+not\s+(understand|know|want|like|have|need|remember|see|think)\b/i,
+    fix: (m) => `I don't ${lower(m[1])}`, topicId: "present_simple", noteTr: "Olumsuzda fiilden önce don't gelir.",
+  },
+  {
     find: /(?<!\bto\s)\b(can|must|will|should)\s+to\s+(carry|do|work|help|go|come|take|pay|give|see|be)\b/i,
     fix: (m) => `${lower(m[1])} ${lower(m[2])}`, topicId: "must_have_to", noteTr: "Can, must, will ve should'dan sonra to gelmez.",
   },
@@ -115,7 +123,7 @@ const PATTERNS: Pattern[] = [
     fix: (m) => `${m[1]} ${lower(m[3])} ${lower(m[2])}`, topicId: "question_words", noteTr: "Soruda is ve are özneden önce gelir.",
   },
   {
-    find: /\b(he|she|it|you|this|that)(['’]s|['’]re|\s+is|\s+are)\s+(bad|good|old|nice|poor|rich|strange|dangerous|strong)\s+(man|woman|person|friend|worker|horse|idea|price|place|job)\b/i,
+    find: /\b(he|she|it|you|this|that)(['’]s|['’]re|\s+is|\s+are)\s+(bad|good|old|nice|poor|rich|strange|dangerous|strong)\s+(man|woman|person|friend|worker|horse|idea|price|place|job)\b(?!['’])/i,
     fix: (m) => `${m[1]}${m[2]} ${/^o/i.test(m[3]!) ? "an" : "a"} ${lower(m[3])} ${lower(m[4])}`, topicId: null, noteTr: "Tek bir kişi ya da şeyden önce a gelir.",
   },
   {

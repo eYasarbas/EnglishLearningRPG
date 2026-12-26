@@ -52,8 +52,8 @@ export function readLocally(
 /** The word of a question such as "What does warehouse mean?", or null. */
 export function askedWord(text: string): string | null {
   const t = plain(text).replace(/['.,!?]/g, "").replace(/ in (?:turkish|english)$/, "");
-  return (/^(?:sorry |excuse me |please )*what is an? (\w+)$/.exec(t) ?? /^(?:sorry |excuse me |please )*what (?:does|do|is) (?:the word |the |a |an )?(?!(?:you|that|this|it|he|they)\b)(\w+) mean(?:s|ing)?$/.exec(t)
-    ?? /^(?:sorry |excuse me |please )*what (?:is )?(?:the )?mean(?:s|ing)? (?:of )?(?:the word |the |a |an )?(\w+)$/.exec(t))?.[1] ?? null;
+  return (/^(?:sorry |excuse me |please |hello |hi )*what is an? (\w+)$/.exec(t) ?? /^what is (?!(?:this|that|it|he|she|wrong|grain|inside|really|your|my|there|going)\b)(\w+)$/.exec(t) ?? /^(?:sorry |excuse me |please |hello |hi )*what (?:does|do|is) (?:the word |the |a |an )?(?!(?:you|that|this|it|he|they)\b)(\w+) mean(?:s|ing)?$/.exec(t)
+    ?? /^(?:sorry |excuse me |please |hello |hi )*what (?:is )?(?:the )?mean(?:s|ing)? (?:of )?(?:the word |the |a |an )?(\w+)$/.exec(t))?.[1] ?? null;
 }
 
 /** An answer that stops in the middle, for example a hint sent without its second half. */
@@ -81,7 +81,8 @@ export function plain(text: string): string {
     .replace(/(\d),(\d{3})\b/g, "$1$2").replace(/(\d)[.,]\d+/g, "$1").replace(/(\d)([a-z])/g, "$1 $2")
     .replace(/\b(twenty|thirty|forty|fifty) (one|two|three|four|five|six|seven|eight|nine)\b/g,
       (_, tens: string, ones: string) => String(NUMBERS[tens]! + NUMBERS[ones]!))
-    .replace(/\s+/g, " ").replace(/\bnot (?:(?:a|so|too|that) )*bad\b/g, "good").trim();
+    .replace(/\s+/g, " ").replace(/\bnot (?:(?:a|so|too|that) )*bad\b/g, "good")
+    .replace(/\b(?:my|the) answer is (?=(?:yes|no)\b)/g, "").trim();
 }
 
 // ------------------------------------------------------------------ Turkish
@@ -122,13 +123,13 @@ const DO_JOB = `(?:work|come|carry|start|try|do (?:it|this|that|anything|${JOB})
 /** Agrees when it starts a sentence. */
 const YES = /^(yes|yeah|yep|yup|ok|sure|deal|agreed|of course|absolutely|definitely|certainly|gladly|hell yeah)\b(?! not\b)/;
 /** Agrees when it is the whole sentence. */
-const YES_ALONE = /^(?:(?:oh|well|hm|then|please|that|it|this|sir|and) )*(?:(?:is|sounds|are|a|seems) )*(?:all right|ok|fine|great|perfect|good|good idea|with pleasure|why not|no problem|not a problem|no worries|deal|fair|fair enough|good price|good offer|interesting offer|k|i guess so|i think so|i (?:am )?agree|i (?:do )?accept(?: \w+){0,3}|i am in|count me in|i am|i do|i can|i will|i would|i say (?:yes|ok)|works for me)(?: (?:for|with|by) me| then| sir)*$/;
+const YES_ALONE = /^(?:(?:oh|well|hm|then|please|that|it|this|sir|and) )*(?:(?:is|sounds|are|a|seems|very) )*(?:all right|ok|fine|great|perfect|good|good idea|with pleasure|why not|no problem|not a problem|no worries|deal|fair|fair enough|good price|good offer|interesting offer|k|i guess so|i think so|i (?:am )?agree|i (?:do )?accept(?: \w+){0,3}|i am in|count me in|i am|i do|i can|i will|i would|i say (?:yes|ok)|i like (?:it|that)|works for me)(?: (?:for|with|by) me| then| sir)*$/;
 const WISH_TO_WORK = [
   new RegExp(`\\bi (?:${NOT}\\w+ )?(?:want|need|would like|would love|am want|would be happy|am happy|am ready|am going|must|have)(?: to(?: can)?) ${DO_JOB}`),
   new RegExp(`\\bi (?:${NOT}\\w+ )?(?:want|need|would like|would love|am want)(?: go with you| come| ${JOB}\\b)`),
   /\bi (?:(?:am|was) )?(?:look|looking|search|searching)(?: for)? (?:a |an |any |some |new )*(?:job|work)\b/,
   new RegExp(`\\bi (?:will|can|shall|could|would|must) (?:${NOT}\\w+ )?${DO_JOB}`),
-  /\bi (?:will |can )?do anything\b|\bi (?:take|accept) (?:it|(?:the|this|your) (?:job|work|offer))\b|\bi would love to$|\bi am (?:ready|interested|coming)\b|\bi (?:am )?(?:come|coming|go|going|follow|following)(?: with)? you\b|\bi come$|\bi (?:came|am) here for (?:the )?(?:work|job)\b/,
+  /\bi (?:will |can )?do anything\b|\bi (?:take|accept) (?:it(?! back)|(?:the|this|your) (?:job|work|offer))\b|\bi would love to$|\bi am (?:ready|interested|coming)\b|\bi (?:am )?(?:come|coming|go|going|follow|following)(?: with)? you\b|\bi come$|\bi (?:came|am) here for (?:the )?(?:work|job)\b/,
   /^(?:please |just |first )*(?:take me with|give me (?:a |the |some |this |your )*(?:job|work)|lead the way|show me the way|let us (?:go|do|start|shake|work|carry))\b|\bshake hands\b/,
 ];
 const MAY_I = /^(?:please )?(?:(?:can|may|could) i (?:come|go|work|help)(?: with| for)?(?: you)?|(?:do you have|is there) (?:a |any |some )?(?:job|work)(?: for me)?)$/;
@@ -148,8 +149,13 @@ const NO_WORK = [
 const NO = /^(?:no|nope|nah|never|absolutely not|of course not|not at all)(?: (?:sir|no|sorry|man|my friend|not))*$/;
 /** "No I am tired" is a no and a sentence. "No money" is not. */
 const NO_FIRST = /^(?:no|nope|nah) (?=(?:i|you|it|that|this|he|she|we|they|but|sorry|where|who|what|why|how|the|wait|please|let|give|because|my|your|can|do|are|is|am|\d+|two|three|four|five|six|seven|eight|nine|ten)\b)/;
-const BUT_NO = /\b(but|however) (i (say|think|am sorry) )?(no|not|never)\b|\bbut i (must|have to|need to|want to|am going to|will) (go|stay|leave|find)\b|\bbut i (do|will|can|could) not (want|come|go|work|trust)\b|\b(work|job) (in|at|for) (another|other)\b/;
-const FILLER = /^(?:(?:my|friend|sir|man|please|thanks?|thank|you|very|much|then|now|i am|good|great)(?: |$))+$/;
+const BUT_NO = /\b(but|however) (i (say|think|am sorry) )?(no|not|never)\b(?! (?:tricks|games|lies|problems?|for free|alone|too|all day)\b)|\bbut (?:now )?i (must|have to|need to|want to|am going to|will) (go|stay|leave|find)\b|\bbut i (do|will|can|could) not (want|come|go|work|trust)\b|\b(work|job) (in|at|for) (another|other)\b/;
+const FILLER = /^(?:(?:my|friend|sir|man|please|thanks?|you|very|much|then|now|i am|good|great)(?: |$))+$/;
+/** "Yes, I'm looking for my home" answers him, but it is no yes to the work. */
+const OTHER_WISH = /\blooking for (?!(?:\w+ ){0,2}(?:work|jobs?|money|coins?|it|something|anything|you)\b)\w|\bi (?:am|was) lost\b|\b(?:go|get|going|way|back) home\b|\bneed (?:some )?help\b/;
+const HAS_QUESTION = /(?<!\b(?:no|no more|any|not ask) )\b(?:questions?|condition)\b|\bi am listening\b/;
+const CANT_CARRY = /^(?:sorry |but )?i can not(?: (?:carry|lift)\b.*)?$/;
+const PRICE_THEN_YES = new RegExp(`^(?:only )?${NUMBER}(?: (?:silver )?coins?)?\\? (?:yes|ok|deal|sure|fine|good|agreed)\\W*$`);
 const LATER = /\b(not (today|now|yet)|tomorrow|later|next (week|time))\b/;
 
 const COMPLAINT = /\b(not|never|no) (\w+ ){0,2}(enough|fair|much|good|like (this|the|your) price)\b|\btoo (low|little|cheap|bad|few|small)\b|\bvery (low|little|cheap|few|small)\b|\b(unfair|cheap|low price|bad price|little money|deserve)\b|\b(\d+|three|four|five|it|that|this|price) is (really |so )?(low|little)\b|\bcoins? (is|are) (\w+ )?(low|little|less|few|small|bad|nothing|(a )?joke)\b|\bnobody works for\b/;
@@ -202,7 +208,7 @@ function readIntent(
   const no = statements.some((p) => NO.test(p));
   const yesWord = /^i (am )?agree with you\W*$/.test(t) || parts.some((p) => YES.test(p.text)) || statements.some((p) => YES_ALONE.test(p) && !(deal ? p === "why not" : /^that is /.test(p)) && !(no && /^i (am|do|can|will|would)$/.test(p)));
   if (/\byes and no\b|\bno and yes\b/.test(t)) return "answer";
-  const wish = statements.some((p) => WISH_TO_WORK.some((w) => w.test(p))) || (!deal && parts.some((p) => MAY_I.test(p.text)));
+  const wish = statements.some((p) => !p.startsWith("if ") && WISH_TO_WORK.some((w) => w.test(p))) || (!deal && parts.some((p) => MAY_I.test(p.text)));
   const yes = yesWord || wish || (deal && PRICE_IS_GOOD.test(t) && !complains(t) && !question);
   // "Okay but no", "I want to work but not with you"
   if (!deal && yes && BUT_NO.test(t)) return null;
@@ -212,10 +218,14 @@ function readIntent(
 
   if (deal) {
     if (amount !== null) return "offer";
+    if (PRICE_THEN_YES.test(t)) return "accept";
     if (/\bno way\W*$/.test(t)) return "refuse";
     if (/^(to )?the (work|job)\W*$|^to (work|job)\W*$|^both\W*$/.test(t)) return "leave";
     if (PRICE_NO.test(t)) return "refuse";
     if (noWork) {
+      // "I can't carry them, they are too heavy" asks for more money, or for help.
+      const other = statements.filter((p) => !CANT_CARRY.test(p));
+      if (/\bcan not (?:carry|lift)\b|\bcan not\b.*\bheavy\b/.test(t) && !other.some((p) => NO_WORK.some((w) => w.test(p)))) return "refuse";
       if (yes || more || NEEDS_SOMETHING.test(t)) return "refuse";
       // "I don't want it" may still be about the price, so he asks which one it is.
       return /\bnot (want|do|accept|take) (it|this|that)\W*$|\bi can not\W*$/.test(t) ? "refuse" : "leave";
@@ -229,6 +239,7 @@ function readIntent(
     const besides = statements.map((p) => p.replace(YES, "").trim())
       .some((p) => p && !p.startsWith("because ") && !YES_ALONE.test(p) && !FILLER.test(p) && !PRICE_IS_GOOD.test(p));
     if (yes && !firm && (question || (besides && (topicId !== null || readArgument(t, topicId) !== "none")))) return question ? "ask" : "answer";
+    if (yes && !firm && HAS_QUESTION.test(t)) return "ask";
     if (yes && topicId !== "dont_understand" && (!condition || (clean && !question && statements.length > 1))) return "accept";
     return question ? "ask" : "answer";
   }
@@ -237,7 +248,7 @@ function readIntent(
   if (yes) {
     if (LATER.test(t)) return null;
     if (question && /\bbut\b/.test(t) && !wish) return "ask";
-    if (topicId === "dont_understand" && !wish) return "ask";
+    if (!wish && (topicId === "dont_understand" || OTHER_WISH.test(t) || HAS_QUESTION.test(t) || (question && topicId))) return "ask";
     return amount !== null || (/\bbut\b/.test(t) && more) ? "offer" : "accept";
   }
   if (no && statements.every((p) => NO.test(p) || /^(thank you|thanks?|sorry)( \w+)?$/.test(p)) && !question) return "refuse";
@@ -257,7 +268,7 @@ const ARGUMENTS: [InterpretResponse["argument"], RegExp][] = [
   ["need", /\b(hungry|starving|poor|no (money|home|food|house|family|coat|job)|not have (\w+ )?(money|food|home|house|family)|need (to |the |some |a )?(money|food|help|coins?|eat|buy)|(my|a|have) (\w+ )?(family|child|children|kids|wife|mother|father|son|daughter)|nothing to eat|homeless|expensive|must eat|horse)\b/],
   ["friendship", /\b(friends?|trust me|help each other)\b/],
   ["skill", /\b(strong|fast|good worker|hard worker|best|work (hard|well|fast)|carry (two|three|anything|everything)|experience|careful)\b/],
-  ["effort", /\b(heavy|havy|hard|difficult|tiring|a lot|too many|too much|all day|big|six sacks|6 sacks|long time|alone|many hours)\b/],
+  ["effort", /\b(heavy|havy|hard|difficult|tiring|a lot|too many|too much|all day|big|six sacks|6 sacks|long time|alone|many hours|can not (carry|lift))\b/],
 ];
 
 function readArgument(t: string, topicId: string | null): InterpretResponse["argument"] {

@@ -13,6 +13,8 @@ let live: { worldId: string; session: GameSession } | null = null;
 let opening: Promise<unknown> = Promise.resolve();
 
 function openGame(world: World, settings: Settings, fresh: boolean): Promise<GameSession> {
+  // Starting over does not wait for the first scene of the old game.
+  if (fresh) void live?.session.close();
   const run = opening.then(async () => {
     const performer = settings.proxy ? proxyPerformer(settings.proxy) : null;
     if (live && !fresh && live.worldId === world.id) {

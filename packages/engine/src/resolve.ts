@@ -218,7 +218,8 @@ function resolveNegotiation(scene: SceneVars, card: NegotiationCard, reading: In
   if (asked !== null && intent !== "ask" && intent !== "refuse") {
     if (asked < offer) return goOn("too_low", 0);
     if (asked <= Math.max(offer, limit)) return withAnswer(agree(asked), noticed.length ? topic?.reply : null, asked);
-    if (asked > ceiling) return goOn("too_high", isNew ? 0 : 1, raised);
+    // One coin too many is no joke. He laughs only at a price far above his limit.
+    if (asked > ceiling + 2) return goOn("too_high", isNew ? 0 : 1, raised);
     if (raised > offer) return goOn("counter", isNew ? 0 : 1, raised);
     return goOn(reasons === 0 ? "needs_reason" : "holds_price", isNew ? 0 : 1);
   }
