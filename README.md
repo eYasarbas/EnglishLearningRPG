@@ -22,7 +22,7 @@ Sunucu bağlı değilken oyun hazır metinlerle oynanır.
 
 ## Telefonda çalıştırma
 
-Node 22.13 veya üstü gerekir.
+Node 22.19 veya üstü gerekir.
 
 ```bash
 npm install

@@ -63,6 +63,7 @@ export function StoryScreen({ settings, startOver, onBack }: {
           <ScrollView
             ref={scroll} contentContainerStyle={styles.beats} keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+            onLayout={() => scroll.current?.scrollToEnd({ animated: false })}
           >
             {turn?.playerText && <PlayerLine turn={turn} size={settings.textSize} />}
             {beats.slice(0, shown).map((beat, i) => (
@@ -213,13 +214,13 @@ function TheEnd({ game, onBack }: { game: GameSession; onBack: () => void }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.night },
-  stage: { flex: 1, minHeight: 120, overflow: "hidden" },
+  stage: { flex: 1, minHeight: 96, overflow: "hidden" },
   bar: { backgroundColor: "rgba(20,23,31,0.72)" },
   coins: { color: color.gold, fontWeight: "700" },
   purse: { fontSize: 15, paddingRight: 12 },
   panel: {
     backgroundColor: color.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20,
-    paddingHorizontal: 20, paddingTop: 16, gap: 12, maxHeight: "68%",
+    paddingHorizontal: 20, paddingTop: 16, gap: 12, maxHeight: "68%", flexShrink: 1,
   },
   story: { flexShrink: 1, minHeight: 110 },
   beats: { gap: 12 },
