@@ -6,10 +6,11 @@ import type { ProxyErrorCode, UsageResponse } from "@rpg/contracts";
 import { worlds } from "@rpg/content";
 import type { z } from "zod";
 import { createToken, isValidToken, sameText } from "./auth";
+import { NotBilled } from "./model";
 import type { ModelProvider } from "./model";
 import * as interpret from "./prompts/interpret.v1";
 import * as narrate from "./prompts/narrate.v1";
-import { hasPrice } from "./usage";
+import { costUsd, hasPrice } from "./usage";
 import type { UsageStore } from "./usage";
 
 export interface Services {
@@ -17,6 +18,7 @@ export interface Services {
   usage: UsageStore;
   now: () => Date;
   config: {
+    hasProviderKey: boolean;
     narrateModel: string;
     interpretModel: string;
     dailyLimitUsd: number;
@@ -34,11 +36,11 @@ const STATUS = {
 const fail = (error: ProxyErrorCode) => Response.json({ error }, { status: STATUS[error] });
 
 export function isConfigured({ config: c }: Services): boolean {
-  return c.pairingCode.length >= 20 && c.tokenSecret.length >= 32 &&
+  return c.hasProviderKey && c.pairingCode.length >= 20 && c.tokenSecret.length >= 32 &&
     c.dailyLimitUsd > 0 && c.monthlyLimitUsd > 0 && hasPrice(c.narrateModel) && hasPrice(c.interpretModel);
 }
 
-/** Has no endpoint that takes a free prompt, so a stolen token is worth little. */
+/** Every endpoint wraps its input in a fixed prompt and a fixed answer format, so a stolen token is worth little. */
 export function createApp(services: (env: unknown) => Services) {
   const app = new Hono<{ Variables: { s: Services } }>();
 
@@ -86,7 +88,7 @@ export function createApp(services: (env: unknown) => Services) {
     if (!body.success || !world) return fail("invalid_request");
     return run(s, "narrate", body.data.requestId, {
       model: s.config.narrateModel, promptVersion: narrate.version,
-      system: narrate.system(world), user: narrate.user(body.data), schema: NarrateResponse, maxTokens: 4000,
+      system: narrate.system(world), user: narrate.user(body.data, world), schema: NarrateResponse, maxTokens: 4000,
     });
   });
 
@@ -107,14 +109,27 @@ async function run<T extends z.ZodType>(
   const previous = await usage.previousResponse(key);
   if (previous) return new Response(previous, { headers: { "content-type": "application/json" } });
 
-  const spent = await usage.spent(now());
-  if (spent.todayUsd >= config.dailyLimitUsd || spent.monthUsd >= config.monthlyLimitUsd) {
-    return fail("budget_exceeded");
+  const none = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
+  // A token is rarely shorter than two characters, so this is more than the call can cost.
+  const reserveUsd = costUsd(call.model, {
+    ...none, cacheWrite: Math.ceil((call.system.length + call.user.length) / 2), output: call.maxTokens,
+  });
+  const id = crypto.randomUUID();
+  const fits = await usage.reserve(
+    { id, requestKey: key, endpoint, model: call.model, promptVersion: call.promptVersion, reserveUsd },
+    { dailyUsd: config.dailyLimitUsd, monthlyUsd: config.monthlyLimitUsd }, now());
+  if (!fits) return fail("budget_exceeded");
+
+  let answer;
+  try {
+    answer = await provider.complete(call);
+  } catch (error) {
+    // Without a clear answer the booking stays, because the call may have been billed.
+    if (error instanceof NotBilled) await usage.settle(id, call.model, none, null);
+    throw error;
   }
-  const { value, tokens } = await provider.complete(call);
-  const response = value === null ? null : JSON.stringify(value);
-  await usage.record(
-    { requestId: key, endpoint, model: call.model, promptVersion: call.promptVersion, tokens, response }, now());
+  const response = answer.value === null ? null : JSON.stringify(answer.value);
+  await usage.settle(id, call.model, answer.tokens, response);
   return response === null
     ? fail("model_failed")
     : new Response(response, { headers: { "content-type": "application/json" } });

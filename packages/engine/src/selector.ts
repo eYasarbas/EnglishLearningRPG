@@ -1,11 +1,19 @@
-import type { Condition, GameState, SceneCard } from "./types";
+import type { Condition, GameState, Opening, SceneCard } from "./types";
 
 export function holds(condition: Condition, state: GameState): boolean {
   if ("anyOf" in condition) return condition.anyOf.some((c) => holds(c, state));
   if ("flag" in condition) return (state.flags[condition.flag] ?? false) === (condition.is ?? true);
+  if ("not" in condition) return !holds(condition.not, state);
+  if ("var" in condition) return (state.vars[condition.var] ?? 0) >= condition.min;
   if ("fact" in condition) return (state.knowledge.player ?? []).includes(condition.fact);
   return state.history.some((h) => h.cardId === condition.done);
 }
+
+export const allHold = (conditions: Condition[] | undefined, state: GameState) =>
+  (conditions ?? []).every((c) => holds(c, state));
+
+export const pickOpening = (state: GameState, card: SceneCard): Opening =>
+  card.openings.find((o) => allHold(o.when, state)) ?? card.openings.at(-1)!;
 
 const HIGH_TENSION = 4;
 const CALM = 2;
@@ -16,7 +24,7 @@ const CALM = 2;
  */
 export function pickNextCard(state: GameState, cards: SceneCard[]): SceneCard | null {
   const played = new Set(state.history.map((h) => h.cardId));
-  const open = cards.filter((c) => !played.has(c.id) && c.requires.every((r) => holds(r, state)));
+  const open = cards.filter((c) => !played.has(c.id) && allHold(c.requires, state));
   if (open.length === 0) return null;
 
   const byId = new Map(cards.map((c) => [c.id, c]));

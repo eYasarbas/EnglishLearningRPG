@@ -34,9 +34,15 @@ const MIGRATIONS = [
      corrected TEXT NOT NULL, severity TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL
    );`,
 ];
-const SNAPSHOTS_KEPT = 20;
 
 export async function openStore(db: SqlDatabase, now: () => number = Date.now): Promise<Store> {
+  // One connection has one transaction at a time, so writes wait for each other.
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = last.then(work, work);
+    last = run.catch(() => undefined);
+    return run;
+  };
   const [row] = await db.all<{ user_version: number }>("PRAGMA user_version", []);
   for (let v = row?.user_version ?? 0; v < MIGRATIONS.length; v++) {
     await db.transaction(async () => {
@@ -49,9 +55,9 @@ export async function openStore(db: SqlDatabase, now: () => number = Date.now): 
     (await db.all<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE campaign_id = ?`, [campaignId]))[0]!.n;
 
   return {
-    async latest(): Promise<SavedCampaign | null> {
+    latest: (worldId) => inTurn(async (): Promise<SavedCampaign | null> => {
       const [campaign] = await db.all<{ id: string; world_id: string }>(
-        "SELECT id, world_id FROM campaign ORDER BY updated_at DESC, rowid DESC LIMIT 1", []);
+        "SELECT id, world_id FROM campaign WHERE world_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1", [worldId]);
       if (!campaign) return null;
       const [snapshot] = await db.all<{ state: string }>(
         "SELECT state FROM state_snapshot WHERE campaign_id = ? ORDER BY turn_no DESC LIMIT 1", [campaign.id]);
@@ -63,21 +69,21 @@ export async function openStore(db: SqlDatabase, now: () => number = Date.now): 
         state: JSON.parse(snapshot!.state) as GameState,
         turns: turns.map((t) => JSON.parse(t.turn) as Turn),
       };
-    },
+    }),
 
-    async create({ id, worldId, state }) {
+    create: ({ id, worldId, state }) => inTurn(async () => {
       await db.transaction(async () => {
         await db.run("INSERT INTO campaign (id, world_id, updated_at) VALUES (?, ?, ?)", [id, worldId, now()]);
         await db.run("INSERT INTO state_snapshot (campaign_id, turn_no, state) VALUES (?, 0, ?)",
           [id, JSON.stringify(state)]);
       });
-    },
+    }),
 
-    async commitTurn(campaignId: string, turn: Turn, events: GameEvent[], state: GameState) {
+    commitTurn: (campaignId, turnNo, turn, events, state) => inTurn(async () => {
       await db.transaction(async () => {
         const time = now();
         let seq = await count("game_event", campaignId);
-        const turnNo = (await count("scene_log", campaignId)) + 1;
+        if ((await count("scene_log", campaignId)) !== turnNo - 1) throw new Error(`turn ${turnNo} is not the next one`);
         for (const event of events) {
           await db.run(
             "INSERT INTO game_event (campaign_id, seq, turn_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -87,8 +93,8 @@ export async function openStore(db: SqlDatabase, now: () => number = Date.now): 
           [turn.id, campaignId, turnNo, JSON.stringify(turn)]);
         await db.run("INSERT INTO state_snapshot (campaign_id, turn_no, state) VALUES (?, ?, ?)",
           [campaignId, turnNo, JSON.stringify(state)]);
-        await db.run("DELETE FROM state_snapshot WHERE campaign_id = ? AND turn_no <= ?",
-          [campaignId, turnNo - SNAPSHOTS_KEPT]);
+        await db.run("DELETE FROM state_snapshot WHERE campaign_id = ? AND turn_no < ?",
+          [campaignId, turnNo]);
         for (const issue of turn.language?.issues ?? []) {
           await db.run(
             `INSERT INTO user_mistake (turn_id, topic_id, original, corrected, severity, source, created_at)
@@ -97,10 +103,9 @@ export async function openStore(db: SqlDatabase, now: () => number = Date.now): 
         }
         await db.run("UPDATE campaign SET updated_at = ? WHERE id = ?", [time, campaignId]);
       });
-    },
+    }),
 
-    async saveBeats(turn: Turn) {
-      await db.run("UPDATE scene_log SET turn = ? WHERE id = ?", [JSON.stringify(turn), turn.id]);
-    },
+    saveBeats: (turn) => inTurn(() =>
+      db.run("UPDATE scene_log SET turn = ? WHERE id = ?", [JSON.stringify(turn), turn.id])),
   };
 }

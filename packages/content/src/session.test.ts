@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GameSession, openStore } from "@rpg/engine";
-import type { Performer, SessionOptions, SqlDatabase } from "@rpg/engine";
+import type { GameState, Performer, SessionOptions, SqlDatabase } from "@rpg/engine";
 import type { NarrateRequest, NarrateResponse } from "@rpg/contracts";
 import { aNewLife as world } from "./aNewLife";
 import { newId, nodeDatabase, reading } from "./testKit";
@@ -17,7 +17,7 @@ const good: NarrateResponse = {
 };
 
 describe("a whole game without a model", () => {
-  it("plays three scenes and survives a restart after every turn", async () => {
+  it("plays to the end and survives a restart after every turn", async () => {
     const db = nodeDatabase();
     const reopen = async () => GameSession.resumeOrStart(await options(db));
 
@@ -36,12 +36,16 @@ describe("a whole game without a model", () => {
     await game.tapLine("salt");
     game = await reopen();
     expect(game.state.scene?.vars.mistakes).toBe(1);
-    await game.tapLine("seventh");
+    await game.tapLine("water");
+
+    game = await reopen();
+    await game.continueStory();
+    await game.say("Why does grain need water?");
 
     game = await reopen();
     expect(game.chapterOver).toBe(true);
-    expect(game.state.flags.suspects_merchant).toBe(true);
-    expect(game.turns).toHaveLength(7);
+    expect(game.state.flags).toMatchObject({ hired: true, found_the_line: true, confronted: true });
+    expect(game.turns).toHaveLength(9);
   });
 
   it("records the player's mistakes once", async () => {
@@ -111,6 +115,89 @@ describe("when something goes wrong", () => {
     expect(asked).toHaveLength(2);
     expect(failed.turns[0]?.source).toBe("authored");
     expect(JSON.stringify(failed.turns[0]?.beats)).not.toContain("child");
+  });
+
+  it("asks for the same answer again under the same id, so it is not paid twice", async () => {
+    const ids: string[] = [];
+    let online = false;
+    const performer: Performer = {
+      interpret: async (r) => { ids.push(r.requestId); if (!online) throw new Error("timeout"); return reading({ intent: "accept" }); },
+      narrate: async (r) => { ids.push(r.requestId); return good; },
+    };
+    const game = await GameSession.start(await options(nodeDatabase(), performer));
+    await game.say("Yes").catch(() => undefined);
+    online = true;
+    const turn = await game.say("Yes");
+    expect(ids[1]).toBe(ids[2]);
+    expect(ids).toContain(`${turn.id}:0`);
+    expect(new Set(ids).size).toBe(ids.length - 1);
+  });
+
+  it("can play one turn without the model when asked to", async () => {
+    const performer: Performer = { interpret: () => Promise.reject(new Error("budget")), narrate: () => Promise.reject(new Error("budget")) };
+    const game = await GameSession.start(await options(nodeDatabase(), performer));
+    const turn = await game.say("Where am I?", "offline");
+    expect(turn.beats?.[0]?.text).toMatch(/Normandy/);
+  });
+
+  it("keeps the turn when only its text cannot be saved", async () => {
+    const saved = await options(nodeDatabase());
+    const store = { ...saved.store, saveBeats: () => Promise.reject(new Error("disk full")) };
+    const game = await GameSession.start({ ...saved, store });
+    expect(game.turns[0]?.beats).not.toBeNull();
+  });
+
+  it("lets nothing from a closed game reach the new one", async () => {
+    const db = nodeDatabase();
+    let answer = (_: ReturnType<typeof reading>) => {};
+    const slow: Performer = { interpret: () => new Promise((resolve) => { answer = resolve; }), narrate: async () => good };
+    const old = await GameSession.start(await options(db, slow));
+    const late = old.say("Yes").catch((e: Error) => e.message);
+    const closing = old.close();
+    answer(reading({ intent: "accept" }));
+    await closing;
+    expect(await late).toMatch(/closed/);
+    const fresh = await GameSession.start(await options(db));
+    expect((await GameSession.resume(await options(db)))!.campaignId).toBe(fresh.campaignId);
+  });
+
+  it("does not let two sessions write the same turn", async () => {
+    const db = nodeDatabase();
+    const shared = await options(db);
+    const one = await GameSession.start(shared);
+    const two = (await GameSession.resume(shared))!;
+    const results = await Promise.allSettled([one.say("Yes"), two.say("No")]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const back = (await GameSession.resume(shared))!;
+    expect(back.turns).toHaveLength(2);
+    expect(back.state.history).toHaveLength(1);
+  });
+
+  it("opens a save made by an older version", async () => {
+    const db = nodeDatabase();
+    const start = await options(db);
+    await GameSession.start(start);
+    const change = (edit: (s: Partial<GameState>) => void) => {
+      const row = db.raw.prepare("SELECT rowid AS id, state FROM state_snapshot ORDER BY turn_no DESC").get() as { id: number; state: string };
+      const state = JSON.parse(row.state) as Partial<GameState>;
+      edit(state);
+      db.raw.prepare("UPDATE state_snapshot SET state = ? WHERE rowid = ?").run(JSON.stringify(state), row.id);
+    };
+    change((s) => { delete s.vars; });
+    expect((await GameSession.resume(start))!.state.vars).toEqual({});
+    change((s) => { s.scene = { cardId: "a_card_that_was_removed", vars: {} }; });
+    const game = (await GameSession.resume(start))!;
+    expect(game.canContinue).toBe(true);
+    await game.continueStory();
+    expect(game.card?.id).toBe("ch1.the_stranger");
+  });
+
+  it("keeps a separate save for each story", async () => {
+    const db = nodeDatabase();
+    const first = await GameSession.start(await options(db));
+    const other = { ...(await options(db)), world: { ...world, id: "other_story" } };
+    await GameSession.start(other);
+    expect((await GameSession.resume(await options(db)))!.campaignId).toBe(first.campaignId);
   });
 
   it("does not play two turns for a double tap", async () => {

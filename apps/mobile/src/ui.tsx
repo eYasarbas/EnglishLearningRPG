@@ -45,7 +45,7 @@ export function Choices<T extends string | number>({ options, value, onChange, l
 
 export function Header({ title, subtitle, detail, onBack }: {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   detail?: ReactNode;
   onBack: () => void;
 }) {

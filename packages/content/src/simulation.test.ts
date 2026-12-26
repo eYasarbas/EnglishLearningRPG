@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEvents, initialState, pickNextCard, resolve } from "@rpg/engine";
+import { applyEvents, initialState, pickNextCard, pickOpening, resolve } from "@rpg/engine";
 import type { PlayerAction, SceneCard } from "@rpg/engine";
 import type { InterpretResponse } from "@rpg/contracts";
 import { worlds } from "./index";
@@ -20,7 +20,8 @@ function randomAction(card: SceneCard, r: ReturnType<typeof random>): PlayerActi
   const answer: Partial<InterpretResponse> = {
     intent: r.pick(INTENTS), argument: r.pick(ARGUMENTS), tone: r.pick(["polite", "neutral", "neutral", "rude"]),
     offerAmount: r.pick([null, null, -3, 0, 2, 4.5, 5, 7, 1000]),
-    confidence: r.pick(["high", "high", "high", "low"]),
+    confidence: r.pick(["high", "high", "high", "low"]), inEnglish: r.pick([true, true, true, false]),
+    topicId: r.pick([null, null, "no_such_topic", ...card.topics.map((t) => t.id)]),
   };
   return { kind: "say", reading: reading(answer) };
 }
@@ -33,11 +34,11 @@ describe.each(Object.values(worlds))("1,000 random games in $id", (world) => {
       const r = random(game);
       let state = initialState(world);
       for (let card = pickNextCard(state, world.cards); card; card = pickNextCard(state, world.cards)) {
-        state = applyEvents(state, [{ type: "scene_started", cardId: card.id }, ...(card.opening.events ?? [])]);
+        state = applyEvents(state, [{ type: "scene_started", cardId: card.id }, ...(pickOpening(state, card).events ?? [])]);
         let turns = 0;
         while (state.scene) {
-          state = applyEvents(state, resolve(state, card, randomAction(card, r)).events);
-          expect(++turns, `game ${game} is stuck in ${card.id}`).toBeLessThan(60);
+          state = applyEvents(state, resolve(world, state, card, randomAction(card, r)).events);
+          expect(++turns, `game ${game} is stuck in ${card.id}`).toBeLessThan(200);
           expect(state.money).toBeGreaterThanOrEqual(0);
         }
         seen.add(card.id);
@@ -46,6 +47,6 @@ describe.each(Object.values(worlds))("1,000 random games in $id", (world) => {
       endings.add(state.history.map((h) => `${h.cardId}:${h.outcome}`).join(" > "));
     }
     expect(seen.size, "every card is reachable").toBe(world.cards.length);
-    expect(endings.size).toBeGreaterThanOrEqual(6);
+    expect(endings.size).toBeGreaterThanOrEqual(10);
   });
 });

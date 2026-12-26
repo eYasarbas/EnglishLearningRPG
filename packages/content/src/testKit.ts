@@ -17,7 +17,7 @@ export function nodeDatabase(path = ":memory:"): SqlDatabase & { raw: DatabaseSy
 }
 
 export const reading = (over: Partial<InterpretResponse> = {}): InterpretResponse => ({
-  intent: "answer", offerAmount: null, argument: "none", tone: "neutral", confidence: "high",
+  inEnglish: true, intent: "answer", topicId: null, offerAmount: null, argument: "none", tone: "neutral", confidence: "high",
   language: { meaningClear: true, corrected: null, issues: [] }, ...over,
 });
 

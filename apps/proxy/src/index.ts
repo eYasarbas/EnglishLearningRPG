@@ -26,6 +26,7 @@ export default createApp((raw) => {
     usage: d1UsageStore(env.DB),
     now: () => new Date(),
     config: {
+      hasProviderKey: Boolean(env.ANTHROPIC_API_KEY),
       narrateModel: env.NARRATE_MODEL,
       interpretModel: env.INTERPRET_MODEL,
       dailyLimitUsd: Number(env.DAILY_LIMIT_USD),

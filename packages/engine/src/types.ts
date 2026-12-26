@@ -46,6 +46,8 @@ export interface GameState {
 export type Condition =
   | { flag: string; is?: boolean }
   | { fact: string }
+  | { var: string; min: number }
+  | { not: Condition }
   | { done: string }
   | { anyOf: Condition[] };
 
@@ -55,17 +57,40 @@ export interface AuthoredBeats {
   hintStarters?: string[];
 }
 
-export interface Reaction {
-  id: string;
-  when?: {
-    intents?: InterpretResponse["intent"][];
-    tones?: InterpretResponse["tone"][];
-  };
+/** Something a character can answer with. Texts are used in turn, so none is heard twice in a row. */
+export interface Reply {
   /** Told to the narrator. Must not contain secrets. */
   outcome: string;
   events?: GameEvent[];
   /** Ends the scene with this outcome. */
   ends?: string;
+  says: AuthoredBeats[];
+}
+
+export interface Reaction extends Reply {
+  id: string;
+  when?: {
+    intents?: InterpretResponse["intent"][];
+    tones?: InterpretResponse["tone"][];
+  };
+}
+
+/** Something the player can bring up. Each reply is given once, then "pressed" takes over. */
+export interface Topic {
+  id: string;
+  /** Tells the interpreter what belongs here. No secrets. */
+  hint: string;
+  /** Finds the topic without a model. Matched against lowercase text without contractions. */
+  pattern: RegExp;
+  /** "leverage" makes the topic count as a reason in a negotiation. */
+  replies: (Reply & { leverage?: true })[];
+}
+
+export interface Opening {
+  /** The first opening that fits is used. The last one must have no "when". */
+  when?: Condition[];
+  outcome: string;
+  events?: GameEvent[];
   fallback: AuthoredBeats;
 }
 
@@ -77,37 +102,50 @@ interface CardBase {
   requires: Condition[];
   /** Higher wins when several cards are equally suitable. */
   priority: number;
-  locationId: string;
+  /** null stays where the last scene was. */
+  locationId: string | null;
   cast: string[];
   /** The player's aim, shown to the interpreter. No secrets. */
   situation: string;
-  opening: { outcome: string; events?: GameEvent[]; fallback: AuthoredBeats };
+  openings: Opening[];
   deflect: string[];
   /** Applied when the scene ends, by outcome. */
   outcomes: Record<string, GameEvent[]>;
 }
 
-export interface ConversationCard extends CardBase {
+interface TalkBase extends CardBase {
+  topics: Topic[];
+  /** When a topic has no replies left. */
+  pressed: Reply;
+}
+
+export interface ConversationCard extends TalkBase {
   interaction: "conversation";
   /** First match wins. The last one must have no "when". */
   reactions: Reaction[];
-  /** The scene closes with this reaction id after this many answers. */
-  maxTurns: number;
-  closingReactionId: string;
+  /**
+   * After this many answers that lead nowhere the scene closes, one warning before.
+   * null for a scene that is over after any clear answer.
+   */
+  patience: { turns: number; warning: Reply; closing: Reply } | null;
 }
 
-export interface NegotiationCard extends CardBase {
+export type Argument = Exclude<InterpretResponse["argument"], "none">;
+
+export interface NegotiationCard extends TalkBase {
   interaction: "negotiation";
   npcId: string;
-  /** Never sent to a model. */
-  rules: { opening: number; ceiling: number; patience: number; payVar: string };
+  /** Never sent to a model. limits[n] is the most he pays after n different reasons. */
+  rules: { limits: number[]; patience: number; payVar: string };
   /** "{offer}" is replaced with the price the rules decided. */
-  lines: Record<NegotiationMove, { outcome: string; fallback: AuthoredBeats }>;
+  moves: Record<NegotiationMove, Reply>;
+  /** What he says to a reason he has not heard before. */
+  echoes: Record<Argument, Beat>;
 }
 
 export type NegotiationMove =
-  | "agreed" | "counter" | "needs_reason" | "holds_price" | "too_high" | "offended"
-  | "question" | "walked_away" | "npc_left";
+  | "agreed" | "counter" | "needs_reason" | "holds_price" | "heard_that" | "too_high" | "offended"
+  | "question" | "refused_price" | "last_call" | "walked_away" | "npc_left";
 
 export interface DocumentCard extends CardBase {
   interaction: "document";
@@ -116,9 +154,10 @@ export interface DocumentCard extends CardBase {
   suspiciousLineId: string;
   promptTr: string;
   maxMistakes: number;
-  found: Reaction;
-  wrong: Reaction;
-  missed: Reaction;
+  found: Reply;
+  /** One for each line that is not suspicious. */
+  wrong: Record<string, Reply>;
+  missed: Reply;
 }
 
 export type SceneCard = ConversationCard | NegotiationCard | DocumentCard;
@@ -136,7 +175,7 @@ export interface FactDef {
   /** Full truth. Leaves the phone only after the player or a speaker may know it. */
   statement: string;
   secret: boolean;
-  /** Lowercase words that would give the secret away in generated text. */
+  /** Lowercase words and phrases that would give the secret away in generated text. */
   leakWords: string[];
 }
 
@@ -147,6 +186,14 @@ export interface World {
   locations: { id: string; name: string; description: string }[];
   facts: FactDef[];
   cards: SceneCard[];
+  /** When an answer makes no sense to the character. */
+  askBack: Reply;
+  /** When the player writes in another language. */
+  notEnglish: Reply;
+  /** Shown when no scene is left. */
+  ending: { titleTr: string; nextTr: string; traces: { when: Condition[]; textTr: string }[] };
+  /** Word forms in the scenes and their Turkish meaning. */
+  glossary: Record<string, string>;
   initialState: Omit<GameState, "scene" | "history">;
 }
 

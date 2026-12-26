@@ -5,7 +5,7 @@ import { openDatabaseAsync } from "expo-sqlite";
 
 let store: Promise<Store> | null = null;
 
-/** One connection for the whole app, so transactions never overlap. */
+/** One connection for the whole app. openStore makes its writes wait for each other. */
 export function gameStore(): Promise<Store> {
   store ??= open().catch((error: unknown) => {
     store = null;

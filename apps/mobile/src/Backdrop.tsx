@@ -1,4 +1,5 @@
 import type { Expression } from "@rpg/contracts";
+import { memo } from "react";
 import type { ReactElement } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
@@ -66,7 +67,7 @@ function Merchant({ mood }: { mood: Expression }) {
   );
 }
 
-export function Backdrop({ locationId, mood }: { locationId: string; mood: Expression | null }) {
+export const Backdrop = memo(function Backdrop({ locationId, mood }: { locationId: string; mood: Expression | null }) {
   return (
     <View style={StyleSheet.absoluteFill} importantForAccessibility="no-hide-descendants">
       <Svg width="100%" height="100%" viewBox="0 0 360 420" preserveAspectRatio="xMidYMin slice">
@@ -75,4 +76,4 @@ export function Backdrop({ locationId, mood }: { locationId: string; mood: Expre
       </Svg>
     </View>
   );
-}
+});

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyEvent, applyEvents, buildNarrateRequest, findNarrationProblem, initialState, pickNextCard,
-  readLocally, resolve, RuleError,
+  applyEvent, applyEvents, buildNarrateRequest, findNarrationProblem, initialState, pickNextCard, pickOpening,
+  resolve, RuleError,
 } from "@rpg/engine";
 import type { GameState, SceneCard } from "@rpg/engine";
+import { NarrateRequest } from "@rpg/contracts";
 import type { InterpretResponse } from "@rpg/contracts";
 import { aNewLife as world } from "./aNewLife";
 import { reading } from "./testKit";
@@ -17,7 +18,7 @@ function negotiate(...answers: Partial<InterpretResponse>[]) {
   let state = inScene(deal.id);
   let last;
   for (const a of answers) {
-    last = resolve(state, deal, { kind: "say", reading: reading(a) });
+    last = resolve(world, state, deal, { kind: "say", reading: reading(a) });
     state = applyEvents(state, last.events);
   }
   return { state, last: last! };
@@ -43,20 +44,27 @@ describe("negotiation", () => {
     expect(last.ended).toBe("agreed");
     expect(state.vars.agreed_pay).toBe(5);
     expect(state.flags.hired).toBe(true);
+    expect(state.money).toBe(11);
   });
 
   it("asks for a reason when only a number is given", () => {
     const { state, last } = negotiate({ intent: "offer", offerAmount: 5 });
     expect(last.ended).toBeNull();
-    expect(state.scene?.vars).toEqual({ offer: 3, patience: 2 });
+    expect(state.scene?.vars).toMatchObject({ offer: 3, patience: 2 });
+  });
+
+  it.each([
+    { intent: "refuse", offerAmount: 3 }, { intent: "ask", offerAmount: 3 }, { intent: "refuse", argument: "fairness" },
+    { intent: "ask", offerAmount: 2, argument: "effort" }, { intent: "refuse" }, { intent: "answer" }, { intent: "lie" },
+  ] as Partial<InterpretResponse>[])("never closes on %o", (answer) => {
+    expect(negotiate(answer).last.ended).toBeNull();
   });
 
   it("never pays more than the ceiling", () => {
     for (let asked = 1; asked <= 20; asked++) {
-      for (const argument of ["none", "effort"] as const) {
-        const { state } = negotiate({ intent: "offer", offerAmount: asked, argument });
-        expect(state.vars.agreed_pay ?? 0).toBeLessThanOrEqual(6);
-      }
+      const { state } = negotiate(
+        { argument: "need" }, { argument: "risk" }, { intent: "offer", offerAmount: asked, argument: "effort" });
+      expect(state.vars.agreed_pay ?? 0).toBeLessThanOrEqual(6);
     }
   });
 
@@ -65,17 +73,20 @@ describe("negotiation", () => {
     expect(state.vars.agreed_pay).toBe(4);
   });
 
-  it("ends when patience runs out, and the story goes on elsewhere", () => {
-    const { state, last } = negotiate({ tone: "rude" }, { tone: "rude" });
+  it("warns, then ends, and the story goes on elsewhere", () => {
+    const { state, last } = negotiate({ tone: "rude" }, { tone: "rude" }, { tone: "rude" });
     expect(last.ended).toBe("npc_left");
     const history = [{ cardId: "ch1.the_stranger", outcome: "interested" }, ...state.history];
     expect(pickNextCard({ ...state, history }, world.cards)?.id).toBe("ch1.the_dropped_paper");
   });
 
   it("does not punish an answer it could not understand", () => {
-    const { state, last } = negotiate({ confidence: "low", tone: "rude" });
-    expect(last.events).toEqual([]);
-    expect(state.scene?.vars).toEqual({});
+    for (const answer of [{ confidence: "low", tone: "rude" }, { inEnglish: false, intent: "leave" }] as const) {
+      const { state, last } = negotiate(answer);
+      expect(last.ended).toBeNull();
+      expect(state.relationships).toEqual(initialState(world).relationships);
+      expect(state.scene?.vars.patience).toBeUndefined();
+    }
   });
 });
 
@@ -106,7 +117,7 @@ describe("scene selection", () => {
 describe("what the narrator may know", () => {
   const request = (state: GameState, c: SceneCard) =>
     buildNarrateRequest(world, state, c, {
-      requestId: "request-1", level: "A2", outcome: c.opening.outcome, recentLines: [], playerText: null,
+      requestId: "request-1", level: "A2", outcome: pickOpening(state, c).outcome, recentLines: [], playerText: null,
     });
 
   it("is never told a secret or the merchant's limit", () => {
@@ -115,14 +126,15 @@ describe("what the narrator may know", () => {
       for (const fact of world.facts.filter((f) => f.secret)) {
         expect(sent).not.toContain(fact.statement);
         for (const word of fact.leakWords) expect(sent.toLowerCase()).not.toMatch(new RegExp(`\\b${word}\\b`));
+        expect(NarrateRequest.safeParse(request(inScene(c.id), c)).success).toBe(true);
       }
-      expect(sent).not.toMatch(/ceiling|patience|suspiciousLineId/);
+      expect(sent).not.toMatch(/limits|patience|suspiciousLineId/);
     }
   });
 
-  const check = (text: string, characterId: string | null = "merchant_01", outcome = "He offers 4 coins.") =>
-    findNarrationProblem(world, inScene(deal.id), deal, outcome, "I want five coins", "A2", {
-      beats: [{ kind: characterId ? "line" : "narration", characterId, expression: null, text }], hintStarters: [],
+  const check = (text: string, characterId: string | null = "merchant_01", hint = "Yes, I...", said = "I want five coins") =>
+    findNarrationProblem(world, inScene(deal.id), deal, "He offers 4 coins.", said, "A2", {
+      beats: [{ kind: characterId ? "line" : "narration", characterId, expression: null, text }], hintStarters: [hint],
     });
 
   it("is rejected for a leak, a wrong price or a stranger speaking", () => {
@@ -131,29 +143,12 @@ describe("what the narrator may know", () => {
     expect(check("I would go up to six coins.")).toMatch(/price 6/);
     expect(check("There is a boy in the sack.")).toMatch(/must not know/);
     expect(check("There is a boy in the sack.")).not.toMatch(/boy/);
+    expect(check("Five coins. Done.")).toMatch(/price 5/);
+    expect(check("Six silver pieces.")).toMatch(/price 6/);
+    expect(check("Three children sleep.")).toMatch(/must not know/);
+    expect(check("Four coins.", "merchant_01", "There is a child in...")).toMatch(/must not know/);
+    expect(check("A child? No.", "merchant_01", "Yes, I...", "Is there a child inside?")).toBeNull();
     expect(check("Hello.", "isabelle")).toMatch(/may speak/);
     expect(check("word ".repeat(120))).toMatch(/Too long/);
-  });
-});
-
-describe("reading answers without a model", () => {
-  it.each([
-    ["Three coins aren't enough. I want five, the sacks are heavy.", { intent: "offer", offerAmount: 5, argument: "effort" }],
-    ["Three coins aren't enough.", { offerAmount: null, argument: "fairness" }],
-    ["Yes, please.", { intent: "accept", tone: "polite" }],
-    ["No, thank you.", { intent: "refuse" }],
-    ["Where am I?", { intent: "ask" }],
-    ["You stupid old man", { tone: "rude" }],
-    ["asdf 9", { intent: "offer" }],
-    ["...", { intent: "other", confidence: "low" }],
-  ])("%s", (text, expected) => {
-    expect(readLocally(text)).toMatchObject(expected);
-  });
-
-  it("corrects a missing 'am' and leaves correct sentences alone", () => {
-    expect(readLocally("Nothing. I just looking.").language.corrected).toBe("Nothing. I'm just looking.");
-    for (const ok of ["I'm just looking.", "I like working.", "I bring food.", "I sing.", "I need nothing."]) {
-      expect(readLocally(ok).language.corrected).toBeNull();
-    }
   });
 });

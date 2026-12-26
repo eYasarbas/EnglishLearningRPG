@@ -1,7 +1,7 @@
 import type { InterpretResponse } from "@rpg/contracts";
 import type {
-  AuthoredBeats, ConversationCard, DocumentCard, GameEvent, GameState, NegotiationCard,
-  NegotiationMove, Reaction, Resolution, SceneCard,
+  ConversationCard, DocumentCard, GameEvent, GameState, NegotiationCard,
+  NegotiationMove, Reply, Resolution, SceneCard, World,
 } from "./types";
 import { RuleError } from "./state";
 
@@ -9,128 +9,191 @@ export type PlayerAction =
   | { kind: "say"; reading: InterpretResponse }
   | { kind: "tap_line"; lineId: string };
 
-export function resolve(state: GameState, card: SceneCard, action: PlayerAction): Resolution {
+type TalkCard = ConversationCard | NegotiationCard;
+
+export function resolve(world: World, state: GameState, card: SceneCard, action: PlayerAction): Resolution {
   if (state.scene?.cardId !== card.id) throw new RuleError(`scene ${card.id} is not open`);
+  const scene = new SceneVars(state.scene.vars);
   if (card.interaction === "document") {
     if (action.kind !== "tap_line") throw new RuleError("this scene needs a tapped line");
-    return resolveDocument(state, card, action.lineId);
+    return resolveDocument(scene, card, action.lineId);
   }
   if (action.kind !== "say") throw new RuleError("this scene needs an answer");
-  if (action.reading.confidence === "low" || !action.reading.language.meaningClear) {
-    return askBack(card);
+  const { reading } = action;
+  // A misunderstanding costs nothing and never ends a scene.
+  if (!reading.inEnglish) return scene.reply(card, "notEnglish", world.notEnglish);
+  if (reading.confidence === "low" || !reading.language.meaningClear) {
+    return scene.reply(card, "askBack", world.askBack);
   }
   return card.interaction === "negotiation"
-    ? resolveNegotiation(state, card, action.reading)
-    : resolveConversation(state, card, action.reading);
+    ? resolveNegotiation(scene, card, reading)
+    : resolveConversation(scene, card, reading);
 }
 
-const sceneVar = (state: GameState, key: string, initial: number) => state.scene?.vars[key] ?? initial;
+/** Reads the variables of the open scene and collects the changes to them. */
+class SceneVars {
+  private readonly changes: GameEvent[] = [];
+  private readonly vars: Record<string, number>;
 
-function finish(card: SceneCard, outcome: string): GameEvent[] {
-  return [...(card.outcomes[outcome] ?? []), { type: "scene_ended", cardId: card.id, outcome }];
+  constructor(vars: Record<string, number>) { this.vars = { ...vars }; }
+
+  get(key: string, initial = 0): number { return this.vars[key] ?? initial; }
+
+  set(key: string, value: number) {
+    if (this.vars[key] === value) return;
+    this.vars[key] = value;
+    this.changes.push({ type: "scene_var_set", key, value });
+  }
+
+  /** Uses the texts of a reply in turn. "id" must stay the same for the same reply. */
+  reply(card: SceneCard, id: string, reply: Reply, offer?: number): Resolution {
+    const used = this.get(`said.${id}`);
+    this.set(`said.${id}`, used + 1);
+    const fill = (text: string) => (offer === undefined ? text : text.replaceAll("{offer}", String(offer)));
+    const says = reply.says[used % reply.says.length]!;
+    return {
+      outcome: fill(reply.outcome),
+      events: [
+        ...this.changes,
+        ...(reply.events ?? []),
+        ...(reply.ends
+          ? [...(card.outcomes[reply.ends] ?? []), { type: "scene_ended", cardId: card.id, outcome: reply.ends } as const]
+          : []),
+      ],
+      fallback: {
+        beats: says.beats.map((b) => ({ ...b, text: fill(b.text) })),
+        hintStarters: says.hintStarters?.map(fill),
+      },
+      ended: reply.ends ?? null,
+    };
+  }
+
+  /** The next answer about a topic, or null when there is nothing new to say about it. */
+  topic(card: TalkCard, topicId: string | null) {
+    const topic = card.topics.find((t) => t.id === topicId);
+    if (!topic) return null;
+    const asked = this.get(`topic.${topic.id}`);
+    this.set(`topic.${topic.id}`, asked + 1);
+    return { id: `${topic.id}.${asked}`, reply: topic.replies[asked] ?? null };
+  }
 }
 
-/** Costs nothing: a misunderstanding must never punish the player. */
-function askBack(card: SceneCard): Resolution {
-  const speaker = card.cast[0]!;
+/** Answers a question first, then plays the result. */
+function withAnswer(result: Resolution, answer: Reply | null | undefined): Resolution {
+  if (!answer || answer.ends) return result;
   return {
-    outcome: "The character did not understand the player and asks, kindly and in simple words, what they mean.",
-    events: [],
-    ended: null,
-    fallback: {
-      beats: [{
-        kind: "line", characterId: speaker, expression: "neutral",
-        text: "Sorry, I don't follow you. What do you mean?",
-      }],
-      hintStarters: ["I mean...", "I want to...", "Can you...?"],
-    },
+    ...result,
+    outcome: `The player also brought something up. ${answer.outcome} After that: ${result.outcome}`,
+    events: [...(answer.events ?? []), ...result.events],
+    fallback: { ...result.fallback, beats: [...answer.says[0]!.beats, ...result.fallback.beats] },
   };
 }
 
-function fromReaction(card: SceneCard, reaction: Reaction, extra: GameEvent[] = []): Resolution {
-  return {
-    outcome: reaction.outcome,
-    events: [...extra, ...(reaction.events ?? []), ...(reaction.ends ? finish(card, reaction.ends) : [])],
-    fallback: reaction.fallback,
-    ended: reaction.ends ?? null,
-  };
-}
-
-function resolveConversation(state: GameState, card: ConversationCard, reading: InterpretResponse): Resolution {
-  const turn = sceneVar(state, "turns", 0) + 1;
-  const matches = (r: Reaction) =>
+function resolveConversation(scene: SceneVars, card: ConversationCard, reading: InterpretResponse): Resolution {
+  const topic = scene.topic(card, reading.topicId);
+  const reaction = card.reactions.find((r) =>
     (!r.when?.intents || r.when.intents.includes(reading.intent)) &&
-    (!r.when?.tones || r.when.tones.includes(reading.tone));
-  let reaction = card.reactions.find(matches);
+    (!r.when?.tones || r.when.tones.includes(reading.tone)));
   if (!reaction) throw new RuleError(`${card.id} has no catch-all reaction`);
-  // Do not let the talk go in circles.
-  if (!reaction.ends && turn >= card.maxTurns) {
-    reaction = card.reactions.find((r) => r.id === card.closingReactionId) ?? reaction;
+
+  if (reaction.when && reaction.ends) {
+    return withAnswer(scene.reply(card, reaction.id, reaction), reading.intent === "accept" ? topic?.reply : null);
   }
-  return fromReaction(card, reaction, [{ type: "scene_var_set", key: "turns", value: turn }]);
+  if (!reaction.when && topic?.reply) return scene.reply(card, `topic.${topic.id}`, topic.reply);
+
+  // From here on the answer leads nowhere, and nobody waits forever.
+  if (card.patience) {
+    const wasted = scene.get("wasted") + 1;
+    scene.set("wasted", wasted);
+    if (wasted >= card.patience.turns) return scene.reply(card, "closing", card.patience.closing);
+    if (wasted === card.patience.turns - 1) return scene.reply(card, "warning", card.patience.warning);
+  }
+  return topic && !reaction.when
+    ? scene.reply(card, "pressed", card.pressed)
+    : scene.reply(card, reaction.id, reaction);
 }
 
-function resolveNegotiation(state: GameState, card: NegotiationCard, reading: InterpretResponse): Resolution {
-  const { opening, ceiling, patience: startPatience, payVar } = card.rules;
-  const offer = sceneVar(state, "offer", opening);
-  let patience = sceneVar(state, "patience", startPatience);
-  const asked = reading.offerAmount === null ? null : Math.floor(reading.offerAmount);
+function resolveNegotiation(scene: SceneVars, card: NegotiationCard, reading: InterpretResponse): Resolution {
+  const { limits, payVar } = card.rules;
+  const { intent, argument } = reading;
+  const ceiling = limits.at(-1)!;
+  const offer = scene.get("offer", limits[0]);
+  const asked = reading.offerAmount === null || reading.offerAmount <= 0 ? null : Math.floor(reading.offerAmount);
+  const topic = scene.topic(card, reading.topicId);
 
-  const say = (move: NegotiationMove, price: number, events: GameEvent[], ended: string | null): Resolution => ({
-    outcome: fill(card.lines[move].outcome, price),
-    events: [...events, ...(ended ? finish(card, ended) : [])],
-    fallback: fillBeats(card.lines[move].fallback, price),
-    ended,
-  });
-  const agree = (price: number) =>
-    say("agreed", price, [{ type: "var_set", key: payVar, value: price }], "agreed");
-  /** Continues the talk, unless the character has had enough. */
-  const goOn = (move: NegotiationMove, price: number, cost: number, extra: GameEvent[] = []) => {
-    patience -= cost;
-    if (patience <= 0) return say("npc_left", price, extra, "npc_left");
-    return say(move, price, [
-      ...extra,
-      { type: "scene_var_set", key: "offer", value: price },
-      { type: "scene_var_set", key: "patience", value: patience },
-    ], null);
+  const isNew = argument !== "none" && intent !== "ask" && !scene.get(`reason.${argument}`);
+  const reasons = scene.get("reasons") + (isNew ? 1 : 0);
+  const limit = limits[Math.min(reasons, limits.length - 1)]!;
+  const echo = isNew ? card.echoes[argument] : null;
+
+  const say = (move: NegotiationMove, price = offer): Resolution => {
+    const result = scene.reply(card, move, card.moves[move], price);
+    return echo && !["walked_away", "npc_left", "offended"].includes(move)
+      ? { ...result, fallback: { ...result.fallback, beats: [echo, ...result.fallback.beats] } }
+      : result;
   };
-
-  if (reading.intent === "leave" || (reading.intent === "refuse" && asked === null)) {
-    return say("walked_away", offer, [], "walked_away");
-  }
-  if (reading.intent === "threaten" || reading.tone === "rude") {
-    return goOn("offended", offer, 2, [
-      { type: "relationship_changed", npcId: card.npcId, axis: "trust", delta: -2 },
-    ]);
-  }
-  if (reading.intent === "accept" && asked === null) return agree(offer);
-  if (asked !== null && asked > 0) {
-    if (asked <= offer) return agree(offer);
-    if (asked > ceiling) {
-      const raised = reading.argument === "none" ? offer : Math.min(ceiling, offer + 1);
-      return goOn("too_high", raised, 1);
+  const agree = (price: number) => {
+    const result = say("agreed", price);
+    return { ...result, events: [{ type: "var_set", key: payVar, value: price } as const, ...result.events] };
+  };
+  /** Continues the talk. He warns once before he leaves. */
+  const goOn = (move: NegotiationMove, cost: number, price = offer): Resolution => {
+    if (isNew) {
+      scene.set(`reason.${argument}`, 1);
+      scene.set("reasons", reasons);
     }
-    if (reading.argument === "none") return goOn("needs_reason", offer, 1);
-    return agree(asked);
+    scene.set("offer", price);
+    scene.set("refused", move === "refused_price" ? 1 : 0);
+    const patience = scene.get("patience", card.rules.patience) - cost;
+    if (cost > 0 && patience <= 0) {
+      if (scene.get("warned")) return say("npc_left", price);
+      scene.set("warned", 1);
+      scene.set("patience", 1);
+      return say("last_call", price);
+    }
+    scene.set("patience", patience);
+    return say(move, price);
+  };
+  const raised = Math.max(offer, Math.min(limit, offer + 1));
+
+  if (topic?.reply?.leverage) {
+    const more = scene.get("reasons") + 1;
+    scene.set("reasons", more);
+    const price = Math.max(offer, Math.min(limits[Math.min(more, limits.length - 1)]!, offer + 1));
+    scene.set("offer", price);
+    return scene.reply(card, `topic.${topic.id}`, topic.reply, price);
   }
-  // A reason without a number still moves the price.
-  if (reading.argument !== "none") {
-    const raised = Math.min(ceiling, offer + 1);
-    return goOn(raised > offer ? "counter" : "holds_price", raised, 1);
+  if (intent === "leave") return say("walked_away");
+  if (intent === "threaten" || reading.tone === "rude") return goOn("offended", 2);
+  if (intent === "accept" && (asked === null || asked <= offer)) return withAnswer(agree(offer), topic?.reply);
+
+  // Naming a number in a question or a refusal is not an offer.
+  if (asked !== null && intent !== "ask" && intent !== "refuse") {
+    if (asked <= Math.max(offer, limit)) return agree(Math.max(asked, offer));
+    if (asked > ceiling) return goOn("too_high", isNew ? 0 : 1, raised);
+    if (reasons === 0) return goOn("needs_reason", 1);
+    if (raised > offer) return goOn("counter", isNew ? 0 : 1, raised);
+    return goOn("holds_price", isNew ? 0 : 1);
   }
-  return goOn("question", offer, reading.intent === "ask" ? 0 : 1);
+  if (isNew) return raised > offer ? goOn("counter", 0, raised) : goOn("holds_price", 0);
+  if (topic?.reply) {
+    scene.set("refused", 0);
+    return scene.reply(card, `topic.${topic.id}`, topic.reply, offer);
+  }
+  if (topic) return scene.reply(card, "pressed", card.pressed, offer);
+  if (intent === "ask") return goOn("question", 0);
+  if (argument !== "none") return goOn("heard_that", 1);
+  if (intent === "refuse") return scene.get("refused") ? say("walked_away") : goOn("refused_price", 0);
+  return intent === "offer" ? goOn("needs_reason", 1) : goOn("question", 0);
 }
 
-function resolveDocument(state: GameState, card: DocumentCard, lineId: string): Resolution {
+function resolveDocument(scene: SceneVars, card: DocumentCard, lineId: string): Resolution {
   if (!card.document.lines.some((l) => l.id === lineId)) throw new RuleError(`no line ${lineId}`);
-  if (lineId === card.suspiciousLineId) return fromReaction(card, card.found);
-  const mistakes = sceneVar(state, "mistakes", 0) + 1;
-  const count: GameEvent = { type: "scene_var_set", key: "mistakes", value: mistakes };
-  return fromReaction(card, mistakes >= card.maxMistakes ? card.missed : card.wrong, [count]);
+  if (lineId === card.suspiciousLineId) return scene.reply(card, "found", card.found);
+  const mistakes = scene.get("mistakes") + 1;
+  scene.set("mistakes", mistakes);
+  return mistakes >= card.maxMistakes
+    ? scene.reply(card, "missed", card.missed)
+    : scene.reply(card, `wrong.${lineId}`, card.wrong[lineId]!);
 }
 
-const fill = (text: string, price: number) => text.replaceAll("{offer}", String(price));
-const fillBeats = (a: AuthoredBeats, price: number): AuthoredBeats => ({
-  ...a,
-  beats: a.beats.map((b) => ({ ...b, text: fill(b.text, price) })),
-});

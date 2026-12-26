@@ -8,7 +8,7 @@ import type { z } from "zod";
 const TIMEOUT_MS = 60_000;
 
 export class ProxyFailure extends Error {
-  constructor(readonly code: ProxyErrorCode | "offline") { super(code); }
+  constructor(readonly code: ProxyErrorCode | "offline" | "wrong_server") { super(code); }
 }
 
 /** Returns null for an address the token must not be sent to. */
@@ -36,9 +36,12 @@ async function call<T extends z.ZodType>(
       signal: abort.signal,
     });
     status = response.status;
-    json = await response.json();
-  } catch {
-    throw new ProxyFailure("offline");
+    json = await response.json().catch(() => {
+      // An aborted download is a connection problem. Anything else that is not JSON is another server.
+      throw new ProxyFailure(abort.signal.aborted ? "offline" : "wrong_server");
+    });
+  } catch (error) {
+    throw error instanceof ProxyFailure ? error : new ProxyFailure("offline");
   } finally {
     clearTimeout(timer);
   }
@@ -64,6 +67,7 @@ export const proxyPerformer = ({ url, token }: Proxy): Performer => ({
 
 const MESSAGES: Record<ProxyFailure["code"], string> = {
   offline: "Yeni sahne için internet gerekiyor. Kaydın güvende.",
+  wrong_server: "Bu adresten beklenmeyen bir cevap geldi. Ayarlardaki sunucu adresini kontrol et.",
   budget_exceeded: "Bütçe sınırına ulaşıldı. Kaydın güvende, sınır yenilenince devam edebilirsin.",
   unauthorized: "Eşleştirme geçersiz. Ayarlardan telefonu yeniden eşleştir.",
   not_configured: "Sunucunun ayarları eksik. README'deki kurulum adımlarına bak.",

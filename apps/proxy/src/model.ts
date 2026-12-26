@@ -17,13 +17,19 @@ export interface ModelAnswer<T> {
   tokens: TokenUsage;
 }
 
+/** The provider answered with an error before writing anything, so nothing was billed. */
+export class NotBilled extends Error {}
+
 /** One method per provider. A second provider only has to implement this. */
 export interface ModelProvider {
   complete<T extends z.ZodType>(request: ModelRequest<T>): Promise<ModelAnswer<z.infer<T>>>;
 }
 
+/** Shorter than the timeout on the phone, so the phone always hears the result. */
+const PROVIDER_TIMEOUT_MS = 45_000;
+
 export function anthropicProvider(options: { apiKey: string; baseURL?: string }): ModelProvider {
-  const client = new Anthropic({ ...options, maxRetries: 1, timeout: 40_000 });
+  const client = new Anthropic({ ...options, maxRetries: 0, timeout: PROVIDER_TIMEOUT_MS });
   return {
     async complete({ model, system, user, schema, maxTokens }) {
       const message = await client.messages.create({
@@ -32,6 +38,10 @@ export function anthropicProvider(options: { apiKey: string; baseURL?: string })
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         messages: [{ role: "user", content: user }],
         output_config: { effort: "low", format: zodOutputFormat(schema) },
+      }).catch((error: unknown) => {
+        // A timeout has no status, and may still be billed.
+        if (error instanceof Anthropic.APIError && error.status) throw new NotBilled(error.name);
+        throw error;
       });
       const u = message.usage;
       const tokens = {

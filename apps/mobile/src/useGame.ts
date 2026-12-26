@@ -1,17 +1,44 @@
-import { GRAMMAR_TOPICS, aNewLife } from "@rpg/content";
+import { GRAMMAR_TOPICS } from "@rpg/content";
 import { GameSession } from "@rpg/engine";
+import type { World } from "@rpg/engine";
 import { randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { gameStore } from "./platform/storage";
 import { explain, proxyPerformer } from "./proxy";
 import type { Settings } from "./settings";
 
+/** The one running game. It outlives the screen, so leaving during an answer loses nothing. */
+let live: { worldId: string; session: GameSession } | null = null;
+/** Opening waits for the opening before it. */
+let opening: Promise<unknown> = Promise.resolve();
+
+function openGame(world: World, settings: Settings, fresh: boolean): Promise<GameSession> {
+  const run = opening.then(async () => {
+    const performer = settings.proxy ? proxyPerformer(settings.proxy) : null;
+    if (live && !fresh && live.worldId === world.id) {
+      await live.session.idle();
+      live.session.configure({ performer, level: settings.level });
+      return live.session;
+    }
+    await live?.session.close();
+    live = null;
+    const options = {
+      world, store: await gameStore(), level: settings.level, newId: randomUUID, performer, grammarTopicIds: GRAMMAR_TOPICS,
+    };
+    const session = fresh ? await GameSession.start(options) : await GameSession.resumeOrStart(options);
+    live = { worldId: world.id, session };
+    return session;
+  });
+  opening = run.catch(() => undefined);
+  return run;
+}
+
 /** Connects a GameSession to the screen. The rules stay in the engine. */
-export function useGame(settings: Settings, startOver: boolean) {
+export function useGame(world: World, settings: Settings, startOver: boolean) {
   const [game, setGame] = useState<GameSession | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const opening = useRef(false);
+  const started = useRef(false);
 
   /** Resolves to true when the work succeeded. Also makes React draw the new state. */
   const run = useCallback(async (work: () => Promise<unknown>): Promise<boolean> => {
@@ -28,21 +55,15 @@ export function useGame(settings: Settings, startOver: boolean) {
     }
   }, []);
 
-  const open = useCallback(async (fresh: boolean) => {
-    // React may run the first effect twice, which must not start two games.
-    if (opening.current) return;
-    opening.current = true;
-    await run(async () => {
-      const options = {
-        world: aNewLife, store: await gameStore(), level: settings.level, newId: randomUUID,
-        performer: settings.proxy ? proxyPerformer(settings.proxy) : null, grammarTopicIds: GRAMMAR_TOPICS,
-      };
-      setGame(fresh ? await GameSession.start(options) : await GameSession.resumeOrStart(options));
-    });
-    opening.current = false;
-  }, [run, settings]);
+  const open = useCallback(
+    (fresh: boolean) => run(async () => setGame(await openGame(world, settings, fresh))), [run, world, settings]);
 
-  useEffect(() => { void open(startOver); }, [open, startOver]);
+  useEffect(() => {
+    // An effect that runs twice must not start two games.
+    if (started.current) return;
+    started.current = true;
+    void open(startOver);
+  }, [open, startOver]);
 
   return { game, busy, error, run, open };
 }

@@ -13,7 +13,7 @@ const usd = (value: number) => `$${value.toFixed(2)}`;
 
 export function SettingsScreen({ settings, onChange, onBack }: {
   settings: Settings;
-  onChange: (settings: Settings) => void;
+  onChange: (change: Partial<Settings>) => void;
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -26,6 +26,7 @@ export function SettingsScreen({ settings, onChange, onBack }: {
   const { proxy } = settings;
   useEffect(() => {
     setSpent(null);
+    setMessage(null);
     if (proxy) usage(proxy).then(setSpent, (e: unknown) => setMessage(
       e instanceof ProxyFailure && e.code === "offline" ? "Sunucuya şu an ulaşılamıyor." : explain(e)));
   }, [proxy]);
@@ -36,7 +37,7 @@ export function SettingsScreen({ settings, onChange, onBack }: {
     setBusy(true);
     setMessage(null);
     try {
-      onChange({ ...settings, proxy: { url, token: await pair(url, code.trim()) } });
+      onChange({ proxy: { url, token: await pair(url, code.trim()) } });
       setCode("");
     } catch (e) {
       const known = e instanceof ProxyFailure ? e.code : null;
@@ -52,42 +53,39 @@ export function SettingsScreen({ settings, onChange, onBack }: {
       <Header title="Ayarlar" onBack={onBack} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
         <View style={styles.group}>
-          <Text style={styles.heading}>İngilizce seviyen</Text>
-          <Choices options={CefrLevel.options} value={settings.level} label={(l) => l}
-            onChange={(level) => onChange({ ...settings, level })} />
-          <Text style={styles.text}>Modelin yazdığı metnin zorluğunu belirler. Hazır metinler A2 düzeyinde.</Text>
-        </View>
-
-        <View style={styles.group}>
           <Text style={styles.heading}>Yazı boyutu</Text>
           <Choices options={TEXT_SIZES} value={settings.textSize as (typeof TEXT_SIZES)[number]} label={String}
-            onChange={(textSize) => onChange({ ...settings, textSize })} />
+            onChange={(textSize) => onChange({ textSize })} />
           <Text style={{ color: color.text, fontSize: settings.textSize }}>You look lost, stranger.</Text>
         </View>
 
         <View style={styles.group}>
-          <Text style={styles.heading}>Yapay zekâ sunucusu</Text>
+          <Text style={styles.heading}>Gelişmiş: yapay zekâ sunucusu</Text>
           {proxy ? (
             <>
               <Text style={styles.text}>Bağlı: {proxy.url}</Text>
+              {message && <Text style={styles.error} accessibilityLiveRegion="polite">{message}</Text>}
               {spent && (
                 <Text style={styles.text}>
                   Bugün {usd(spent.todayUsd)} / {usd(spent.dailyLimitUsd)}, bu ay {usd(spent.monthUsd)} / {usd(spent.monthlyLimitUsd)}
                 </Text>
               )}
-              <Button label="Bağlantıyı kaldır" kind="quiet" onPress={() => onChange({ ...settings, proxy: null })} />
+              <Text style={styles.label}>Metinlerin düzeyi</Text>
+              <Choices options={CefrLevel.options} value={settings.level} label={(l) => l}
+                onChange={(level) => onChange({ level })} />
+              <Button label="Bağlantıyı kaldır" kind="quiet" onPress={() => onChange({ proxy: null })} />
             </>
           ) : (
             <>
-              <Text style={styles.text}>Bağlı değilken hikâye hazır metinlerle oynanır, cevapların telefonda basit kurallarla okunur.</Text>
+              <Text style={styles.text}>Bağlı değilken hikâye A2 düzeyinde hazır metinlerle oynanır. Cevaplarını telefon basit kurallarla okur ve yalnızca sık yapılan birkaç hatayı düzeltir.</Text>
               <TextInput style={styles.input} value={address} onChangeText={setAddress} placeholder="https://…workers.dev"
                 placeholderTextColor={color.muted} accessibilityLabel="Sunucu adresi" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
               <TextInput style={styles.input} value={code} onChangeText={setCode} placeholder="Eşleştirme kodu"
                 placeholderTextColor={color.muted} accessibilityLabel="Eşleştirme kodu" autoCapitalize="none" autoCorrect={false} secureTextEntry />
+              {message && <Text style={styles.error} accessibilityLiveRegion="polite">{message}</Text>}
               <Button label={busy ? "Bağlanıyor" : "Bağlan"} disabled={busy || !address.trim() || !code.trim()} onPress={() => void connect()} />
             </>
           )}
-          {message && <Text style={styles.error} accessibilityLiveRegion="polite">{message}</Text>}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -98,6 +96,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.night },
   content: { padding: 20, gap: 32 },
   group: { gap: 12 },
+  label: { color: color.text, fontSize: 16 },
   heading: { color: color.text, fontSize: 18, fontWeight: "700" },
   text: { color: color.muted, fontSize: 15, lineHeight: 22 },
   error: { color: color.danger, fontSize: 15, lineHeight: 21 },

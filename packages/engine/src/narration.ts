@@ -15,12 +15,12 @@ export function buildNarrateRequest(
   world: World, state: GameState, card: SceneCard, ctx: NarrationContext,
 ): NarrateRequest {
   const playerKnows = new Set(state.knowledge.player ?? []);
-  const location = world.locations.find((l) => l.id === card.locationId);
+  const location = world.locations.find((l) => l.id === state.locationId);
   return {
     requestId: ctx.requestId,
     worldId: world.id,
     level: ctx.level,
-    location: location ? `${location.name}: ${location.description}` : card.locationId,
+    location: location ? `${location.name}: ${location.description}` : state.locationId,
     timeOfDay: state.slot,
     castIds: card.cast,
     outcome: ctx.outcome,
@@ -37,14 +37,18 @@ const MAX_WORDS: Record<CefrLevel, number> = { A1: 60, A2: 80, B1: 110, B2: 150,
 const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
   "eleven", "twelve"];
 
+const COINS = /\b(\d+|NUMBERS)\s+(?:silver\s+)?(?:coins?|silver|pieces)\b/.source.replace("NUMBERS", NUMBER_WORDS.join("|"));
+
 function coinAmounts(text: string): number[] {
-  const pattern = new RegExp(`\\b(\\d+|${NUMBER_WORDS.join("|")})\\s+(?:silver\\s+)?coins?\\b`, "gi");
-  return [...text.matchAll(pattern)].map((m) => {
+  return [...text.matchAll(new RegExp(COINS, "gi"))].map((m) => {
     const word = m[1]!.toLowerCase();
     const index = NUMBER_WORDS.indexOf(word);
     return index >= 0 ? index : Number(word);
   });
 }
+
+/** Finds a leak word also in its plural form. */
+const mentions = (text: string, word: string) => new RegExp(`\\b${word}(s|es|ren)?\\b`, "i").test(text);
 
 /** Returns why a generated scene cannot be used, or null when it is fine. */
 export function findNarrationProblem(
@@ -65,16 +69,23 @@ export function findNarrationProblem(
   if (words > MAX_WORDS[level]) return `Too long: ${words} words. Use at most ${MAX_WORDS[level]}.`;
 
   const known = new Set(state.knowledge.player ?? []);
-  const lower = text.toLowerCase();
+  const everything = [text, ...response.hintStarters].join(" ");
   for (const fact of world.facts) {
-    if (fact.secret && !known.has(fact.id) && fact.leakWords.some((w) => new RegExp(`\\b${w}\\b`).test(lower))) {
+    if (fact.secret && !known.has(fact.id) && fact.leakWords.some(
+      // A character may repeat a word the player used, for example to deny it.
+      (w) => mentions(everything, w) && !mentions(playerText ?? "", w),
+    )) {
       // Naming the word here would hand the secret to the model.
       return "The scene hints at something the player must not know yet. Stay with the given outcome.";
     }
   }
   if (card.interaction === "negotiation") {
-    const allowed = new Set([...coinAmounts(outcome), ...coinAmounts(playerText ?? "")]);
-    const wrong = coinAmounts(text).find((n) => !allowed.has(n));
+    const decided = coinAmounts(outcome);
+    const allowed = new Set([...decided, ...coinAmounts(playerText ?? "")]);
+    const prices = coinAmounts(text);
+    // The player's number may be repeated, but the last word on the price is the outcome's.
+    const last = prices.at(-1);
+    const wrong = prices.find((n) => !allowed.has(n)) ?? (last !== undefined && !decided.includes(last) ? last : undefined);
     if (wrong !== undefined) return `The price ${wrong} is not in the outcome. Use only the given numbers.`;
   }
   return null;

@@ -5,7 +5,7 @@ import { buildNarrateRequest, findNarrationProblem } from "./narration";
 import { readLocally } from "./localReader";
 import { resolve } from "./resolve";
 import type { PlayerAction } from "./resolve";
-import { pickNextCard } from "./selector";
+import { pickNextCard, pickOpening } from "./selector";
 import { applyEvents, initialState, RuleError } from "./state";
 import type { AuthoredBeats, GameEvent, GameState, SceneCard, World } from "./types";
 
@@ -31,11 +31,11 @@ export interface SavedCampaign {
   turns: Turn[];
 }
 
-/** Implementations must write commitTurn in one transaction. */
 export interface Store {
-  latest(): Promise<SavedCampaign | null>;
+  latest(worldId: string): Promise<SavedCampaign | null>;
   create(campaign: { id: string; worldId: string; state: GameState }): Promise<void>;
-  commitTurn(campaignId: string, turn: Turn, events: GameEvent[], state: GameState): Promise<void>;
+  /** One transaction. Rejects when turnNo is not the next turn, so two sessions cannot mix. */
+  commitTurn(campaignId: string, turnNo: number, turn: Turn, events: GameEvent[], state: GameState): Promise<void>;
   saveBeats(turn: Turn): Promise<void>;
 }
 
@@ -56,10 +56,13 @@ export interface SessionOptions {
 }
 
 export class GameSession {
-  private busy = false;
+  private running: Promise<unknown> | null = null;
+  private closed = false;
+  /** Kept so that sending the same text again repeats the same request instead of paying twice. */
+  private question: { text: string; requestId: string } | null = null;
 
   private constructor(
-    private readonly options: SessionOptions,
+    private options: SessionOptions,
     readonly campaignId: string,
     private current: GameState,
     private readonly log: Turn[],
@@ -70,9 +73,12 @@ export class GameSession {
   }
 
   static async resume(options: SessionOptions): Promise<GameSession | null> {
-    const saved = await options.store.latest();
-    if (!saved || saved.worldId !== options.world.id) return null;
-    const session = new GameSession(options, saved.id, saved.state, saved.turns);
+    const saved = await options.store.latest(options.world.id);
+    if (!saved) return null;
+    // Fields added since the save was made get their starting value.
+    const state = { ...initialState(options.world), ...saved.state };
+    if (!options.world.cards.some((c) => c.id === state.scene?.cardId)) state.scene = null;
+    const session = new GameSession(options, saved.id, state, saved.turns);
     await session.exclusive(async () => {
       const last = session.log.at(-1);
       // The app closed after the result was saved but before it was told.
@@ -91,6 +97,20 @@ export class GameSession {
     return session;
   }
 
+  /** Resolves when no turn is running. */
+  async idle(): Promise<void> {
+    await this.running?.catch(() => undefined);
+  }
+  /** A closed session writes nothing more. Call it before starting over. */
+  async close(): Promise<void> {
+    this.closed = true;
+    await this.idle();
+  }
+  /** Takes over new settings between turns. */
+  configure(options: Pick<SessionOptions, "performer" | "level">) {
+    this.options = { ...this.options, ...options };
+  }
+
   get state(): GameState { return this.current; }
   get turns(): readonly Turn[] { return this.log; }
   get card(): SceneCard | null { return this.find(this.current.scene?.cardId ?? null); }
@@ -107,20 +127,36 @@ export class GameSession {
     });
   }
 
-  /** Throws when the performer cannot read the answer. Nothing is changed then. */
-  async say(text: string): Promise<Turn> {
+  /**
+   * Throws when the performer cannot read the answer. Nothing is changed then.
+   * "offline" plays this turn without a model.
+   */
+  async say(text: string, mode: "normal" | "offline" = "normal"): Promise<Turn> {
     return this.exclusive(async () => {
       const card = this.requireCard();
-      const { performer, world, newId, grammarTopicIds } = this.options;
+      const { world, newId, grammarTopicIds } = this.options;
+      const performer = mode === "offline" ? null : this.options.performer;
       const playerText = text.trim();
+      const topics = "topics" in card ? card.topics : [];
+      if (this.question?.text !== playerText) this.question = { text: playerText, requestId: newId() };
       const reading = performer
         ? await performer.interpret({
-            requestId: newId(), worldId: world.id, situation: card.situation,
+            requestId: this.question.requestId, worldId: world.id, situation: card.situation,
             lastLine: this.recentLines().at(-1) ?? "", playerText, grammarTopicIds,
+            topics: topics.map(({ id, hint }) => ({ id, hint })),
           })
-        : readLocally(playerText);
-      return this.act(card, { kind: "say", reading }, playerText, reading.language);
+        : readLocally(playerText, { topics, offer: this.currentOffer });
+      const turn = await this.act(card, { kind: "say", reading }, playerText, reading.language, mode);
+      this.question = null;
+      return turn;
     });
+  }
+
+  /** The price on the table, in a negotiation. */
+  get currentOffer(): number | null {
+    const card = this.card;
+    if (card?.interaction !== "negotiation") return null;
+    return this.current.scene?.vars.offer ?? card.rules.limits[0]!;
   }
 
   async tapLine(lineId: string): Promise<Turn> {
@@ -129,48 +165,52 @@ export class GameSession {
 
   private async act(
     card: SceneCard, action: PlayerAction, playerText: string | null, language: Turn["language"],
+    mode: "normal" | "offline" = "normal",
   ): Promise<Turn> {
-    const { outcome, events, fallback } = resolve(this.current, card, action);
+    const { outcome, events, fallback } = resolve(this.options.world, this.current, card, action);
     return this.commit({
       id: this.options.newId(), cardId: card.id, playerText,
       tappedLineId: action.kind === "tap_line" ? action.lineId : null,
       outcome, beats: null, hintStarters: [], source: null, fallback, language,
-    }, events);
+    }, events, mode);
   }
 
   private async openNext(): Promise<void> {
     const card = pickNextCard(this.current, this.options.world.cards);
     if (!card) throw new RuleError("no scene is available");
+    const opening = pickOpening(this.current, card);
     await this.commit({
       id: this.options.newId(), cardId: card.id, playerText: null, tappedLineId: null,
-      outcome: card.opening.outcome, beats: null, hintStarters: [], source: null,
-      fallback: card.opening.fallback, language: null,
+      outcome: opening.outcome, beats: null, hintStarters: [], source: null,
+      fallback: opening.fallback, language: null,
     }, [
       { type: "scene_started", cardId: card.id },
-      ...(card.locationId !== this.current.locationId
+      ...(card.locationId && card.locationId !== this.current.locationId
         ? [{ type: "location_changed", locationId: card.locationId } as const] : []),
-      ...(card.opening.events ?? []),
+      ...(opening.events ?? []),
     ]);
   }
 
-  private async commit(turn: Turn, events: GameEvent[]): Promise<Turn> {
+  private async commit(turn: Turn, events: GameEvent[], mode: "normal" | "offline" = "normal"): Promise<Turn> {
+    if (this.closed) throw new RuleError("the session is closed");
     const next = applyEvents(this.current, events);
-    await this.options.store.commitTurn(this.campaignId, turn, events, next);
+    await this.options.store.commitTurn(this.campaignId, this.log.length + 1, turn, events, next);
     this.current = next;
     this.log.push(turn);
-    return this.tell(turn);
+    return this.tell(turn, mode);
   }
 
   /** Turns a saved result into text. Falls back to the authored text, never fails the turn. */
-  private async tell(turn: Turn): Promise<Turn> {
-    const { performer, world, level, newId, store } = this.options;
-    const card = this.find(turn.cardId)!;
+  private async tell(turn: Turn, mode: "normal" | "offline" = "normal"): Promise<Turn> {
+    const { world, level, store } = this.options;
+    const card = this.find(turn.cardId);
+    const performer = card && mode === "normal" ? this.options.performer : null;
     let told: NarrateResponse | null = null;
     let problem: string | null = null;
-    for (let attempt = 0; performer && !told && attempt < 2; attempt++) {
+    for (let attempt = 0; card && performer && !told && !this.closed && attempt < 2; attempt++) {
       try {
         const answer = await performer.narrate(buildNarrateRequest(world, this.current, card, {
-          requestId: newId(), level, outcome: turn.outcome, previousProblem: problem,
+          requestId: `${turn.id}:${attempt}`, level, outcome: turn.outcome, previousProblem: problem,
           recentLines: this.recentLines(), playerText: turn.playerText,
         }));
         problem = findNarrationProblem(world, this.current, card, turn.outcome, turn.playerText, level, answer);
@@ -185,7 +225,8 @@ export class GameSession {
       hintStarters: (told?.hintStarters ?? turn.fallback.hintStarters ?? []).slice(0, 3),
       source: told ? "model" : "authored",
     };
-    await store.saveBeats(finished);
+    // The result is saved already. Without its text it is told again on the next start.
+    if (!this.closed) await store.saveBeats(finished).catch(() => undefined);
     this.log[this.log.findIndex((t) => t.id === turn.id)] = finished;
     return finished;
   }
@@ -210,8 +251,9 @@ export class GameSession {
 
   /** A double tap must not play two turns. */
   private async exclusive<T>(work: () => Promise<T>): Promise<T> {
-    if (this.busy) throw new RuleError("a turn is already running");
-    this.busy = true;
-    try { return await work(); } finally { this.busy = false; }
+    if (this.running) throw new RuleError("a turn is already running");
+    const run = work();
+    this.running = run;
+    try { return await run; } finally { this.running = null; }
   }
 }

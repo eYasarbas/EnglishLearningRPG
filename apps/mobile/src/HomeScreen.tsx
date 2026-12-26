@@ -1,5 +1,5 @@
-import { aNewLife as world } from "@rpg/content";
-import type { SavedCampaign } from "@rpg/engine";
+import { pickNextCard } from "@rpg/engine";
+import type { SavedCampaign, World } from "@rpg/engine";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,7 +8,11 @@ import { gameStore } from "./platform/storage";
 import { color } from "./theme";
 import { Button } from "./ui";
 
-export function HomeScreen({ onPlay, onSettings }: { onPlay: (startOver: boolean) => void; onSettings: () => void }) {
+export function HomeScreen({ world, onPlay, onSettings }: {
+  world: World;
+  onPlay: (startOver: boolean) => void;
+  onSettings: () => void;
+}) {
   const insets = useSafeAreaInsets();
   /** undefined while loading, null when there is no save. */
   const [saved, setSaved] = useState<SavedCampaign | null | undefined>();
@@ -16,10 +20,11 @@ export function HomeScreen({ onPlay, onSettings }: { onPlay: (startOver: boolean
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
-    gameStore().then((s) => s.latest()).then(setSaved, () => setFailed(true));
-  }, []);
+    gameStore().then((s) => s.latest(world.id)).then(setSaved, () => setFailed(true));
+  }, [world]);
 
   const lastCard = world.cards.find((c) => c.id === saved?.turns.at(-1)?.cardId);
+  const finished = saved && !saved.state.scene && !pickNextCard(saved.state, world.cards);
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 20, gap: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }}>
       <Text style={styles.heading}>Hikâyeler</Text>
@@ -28,17 +33,23 @@ export function HomeScreen({ onPlay, onSettings }: { onPlay: (startOver: boolean
         <View style={styles.body}>
           <Text style={styles.title}>{world.title}</Text>
           <Text style={styles.text}>
-            {lastCard ? `Kaldığın yer: ${lastCard.title}` : "Normandiya, 1451. Çamurun içinde uyanıyorsun. Cebinde on gümüş var."}
+            {finished ? `${world.ending.titleTr}. Yeni sahneler yolda.` : lastCard ? `Kaldığın yer: ${lastCard.title}` : "Normandiya, 1451. Çamurun içinde uyanıyorsun. Cebinde on gümüş var."}
           </Text>
           {failed && <Text style={styles.error}>Kayıt açılamadı. Uygulamayı kapatıp yeniden aç.</Text>}
           {saved === null && <Button label="Başla" onPress={() => onPlay(false)} />}
-          {saved && !confirming && (
+          {finished && (
+            <>
+              <Button label="Başka türlü oyna" onPress={() => onPlay(true)} />
+              <Button label="Son sahneye bak" kind="quiet" onPress={() => onPlay(false)} />
+            </>
+          )}
+          {saved && !finished && !confirming && (
             <>
               <Button label="Devam et" onPress={() => onPlay(false)} />
               <Button label="Baştan başla" kind="quiet" onPress={() => setConfirming(true)} />
             </>
           )}
-          {saved && confirming && (
+          {saved && !finished && confirming && (
             <>
               <Text style={styles.text}>Baştan başlarsan şimdiki hikâyene geri dönemezsin.</Text>
               <Button label="Baştan başla" onPress={() => onPlay(true)} />

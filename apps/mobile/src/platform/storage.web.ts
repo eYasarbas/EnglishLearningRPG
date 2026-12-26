@@ -6,11 +6,11 @@ const read = () => JSON.parse(localStorage.getItem(KEY) ?? "null") as SavedCampa
 const write = (saved: SavedCampaign) => localStorage.setItem(KEY, JSON.stringify(saved));
 
 const store: Store = {
-  latest: async () => read(),
+  latest: async (worldId) => { const saved = read(); return saved?.worldId === worldId ? saved : null; },
   create: async (campaign) => write({ ...campaign, turns: [] }),
-  commitTurn: async (id, turn, _events, state) => {
+  commitTurn: async (id, turnNo, turn, _events, state) => {
     const saved = read();
-    if (saved?.id !== id) throw new Error("unknown campaign");
+    if (saved?.id !== id || saved.turns.length !== turnNo - 1) throw new Error("not the next turn");
     write({ ...saved, state, turns: [...saved.turns, turn] });
   },
   saveBeats: async (turn) => {

@@ -2,7 +2,7 @@
   "expo": {
     "name": "English RPG",
     "slug": "english-learning-rpg",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -20,7 +20,9 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.VIBRATE"
-      ]
+      ],
+      "versionCode": 2,
+      "allowBackup": true
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -28,7 +30,13 @@
     "backgroundColor": "#14171F",
     "plugins": [
       "expo-sqlite",
-      "expo-secure-store"
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ],
+      "./plugins/darkNavigationBar.js"
     ]
   }
 }

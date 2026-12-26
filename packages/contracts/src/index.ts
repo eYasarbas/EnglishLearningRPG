@@ -11,7 +11,12 @@ export type CefrLevel = z.infer<typeof CefrLevel>;
 // ---------------------------------------------------------------- interpret
 
 export const InterpretResponse = z.object({
+  /** false when the player wrote in another language. */
+  inEnglish: z.boolean(),
+  /** "refuse" rejects what was offered. "leave" ends the talk or wants no deal at all. */
   intent: z.enum(["ask", "answer", "offer", "accept", "refuse", "threaten", "lie", "leave", "other"]),
+  /** One of the ids in the request, or null. */
+  topicId: z.string().nullable(),
   offerAmount: z.number().nullable(),
   argument: z.enum(["effort", "risk", "fairness", "need", "friendship", "none"]),
   tone: z.enum(["polite", "neutral", "rude"]),
@@ -41,6 +46,8 @@ export const InterpretRequest = z.object({
   situation: shortText,
   lastLine: shortText,
   playerText: z.string().trim().min(1).max(300),
+  /** Things the characters can react to in this scene. No secrets. */
+  topics: z.array(z.object({ id: z.string().max(60), hint: z.string().max(200) })).max(20),
   grammarTopicIds: z.array(z.string().max(60)).max(40),
 });
 export type InterpretRequest = z.infer<typeof InterpretRequest>;
