@@ -17,16 +17,16 @@ export function WordBox({ word, onClose }: { word: OpenWord; onClose: () => void
   const size = useTextSize();
   return (
     <Pressable style={styles.word} onPress={onClose} accessibilityRole="button" accessibilityLiveRegion="polite" accessibilityHint="Kapatır">
-      <Entry word={word.word} meaning={word.meaning} />
+      <Entry word={word.word} meaning={word.meaning} lines={3} />
       {word.looked > 1 && <Text style={[styles.small, { fontSize: size - 4 }]}>Bu kelimeye {word.looked}. bakışın</Text>}
     </Pressable>
   );
 }
 
-function Entry({ word, meaning }: { word: string; meaning: string | null }) {
+function Entry({ word, meaning, lines }: { word: string; meaning: string | null; lines?: number }) {
   const size = useTextSize();
   return (
-    <Text style={[styles.wordText, { fontSize: size - 2, lineHeight: Math.round((size - 2) * 1.4) }]}>
+    <Text numberOfLines={lines} style={[styles.wordText, { fontSize: size - 2, lineHeight: Math.round((size - 2) * 1.4) }]}>
       <Text style={styles.wordKey}>{word}</Text>{meaning !== null && `: ${meaning}`}
     </Text>
   );

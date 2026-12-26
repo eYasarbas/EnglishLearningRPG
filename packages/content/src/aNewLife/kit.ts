@@ -18,7 +18,7 @@ const CALMS = "(?: (?:be )?(?:afraid|worry|scared|cry|shout|wait)\\b)";
 /** Words of one clause that say no to nothing. */
 const CLAUSE = `(?:(?!\\b(?:not|never)\\b(?!${CALMS})|\\bno\\b(?! (?:problem|time|worries)\\b))[^.!?,;])*`;
 /** Another person does it, or it is a question about it. */
-const OTHERS = "(?!(?:if|should|shall|he|she|they|rolf|the merchant|the guards?|people|(?:do|did|are) you|what|where|who|why|how|is|does)\\b)";
+const OTHERS = "(?!(?:if|should|shall|he|she|they|rolf|the merchant|the guards?|people|(?:do|did|are|would) (?:you|the priest)|you (?:must |should |can |have to )?(?:go|run|leave)|go away|leave the|get out of the road|what|where|who|why|how|is|does)\\b)";
 const STARTS = `(?:(?:^|[.!?,;] ?|\\b(?:but|so|then) )(?:(?:no|yes|ok|well|then) )*${OTHERS}|(?<=not worry )|(?<=not be (?:afraid|scared) ))`;
 /** The player clearly decides to do it. "Not the church" and "Is the church safe?" are no decision. */
 export const decides = (doing: string) => new RegExp(`${STARTS}${CLAUSE}\\b(?:${doing})\\b`);

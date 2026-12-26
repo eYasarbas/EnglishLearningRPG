@@ -16,7 +16,7 @@ import { BeatText, Changes, PlayerLine } from "./StoryText";
 import type { OnWord } from "./StoryText";
 import { color, TOUCH } from "./theme";
 import { readNote, writeNote } from "./platform/storage";
-import { Button, Header, SETTLE_MS } from "./ui";
+import { Button, Header, SETTLE_MS, useTextSize } from "./ui";
 import { useGame } from "./useGame";
 import { usePlace } from "./usePlace";
 import { useSeen } from "./useSeen";
@@ -50,7 +50,8 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
   const [chosen, setChosen] = useState<string | null>(null);
   const [word, setWord] = useState<OpenWord | null>(null);
   const [panel, setPanel] = useState<"past" | "notebook" | null>(null);
-  const [knowsWords, setKnowsWords] = useState(() => readNote(KNOWS_WORDS) !== null);
+  /** Decided once, so the note does not disappear under the finger. */
+  const [knewWords] = useState(() => readNote(KNOWS_WORDS) !== null);
   const keyboard = useKeyboard();
   const longWait = useLongWait(busy);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -76,8 +77,8 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
   // The picture and the purse follow the text and never run ahead of it.
   const before = untold ? untold.from : turn?.playerText ? turn.from : undefined;
   const arrives = over ? 1 : beats.length - 1;
-  const goesTo = world.locations.find((l) => l.id === game?.state.locationId);
-  const moved = before && before.locationId !== goesTo?.id && before.locationId !== goesTo?.sameAs;
+  const room = (id: string | undefined) => world.locations.find((l) => l.id === id)?.sameAs ?? id;
+  const moved = before && room(before.locationId) !== room(game?.state.locationId);
   const locationId = before && (untold || shown <= arrives) ? before.locationId : game?.state.locationId;
   const money = before && (untold || shown < beats.length) ? before.money : game?.state.money;
   const { day, slot } = { ...game?.state, ...(untold && before?.day ? before : {}) };
@@ -98,7 +99,7 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
     ...(turn?.playerText && turn.outcome === unfinished.outcome ? [`${turn.playerText.replace(/\s*(\.\.\.|…)\s*$/, "")}...`] : []),
     ...(turn?.hintStarters ?? []),
   ])];
-  const wordToAsk = game?.canContinue && allShown && told && told.tension < TENSE ? toRecall() : null;
+  const wordToAsk = game?.canContinue && allShown && told && told.tension < TENSE ? toRecall((sentence) => toldTurns.some((t) => t.cardId === told.id && t.beats!.some((b) => b.text === sentence))) : null;
   /** On a short screen, or beside large letters, the person stands higher and the hints stand in one row. */
   const low = height < 700 || settings.textSize > 18;
 
@@ -121,7 +122,6 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
   });
   const showWord = useCallback<OnWord>((piece, sentence) => {
     setWord({ word: piece.text, meaning: piece.meaning, looked: noteWord(piece, sentence) });
-    setKnowsWords(true);
     writeNote(KNOWS_WORDS, "1");
   }, [noteWord]);
   /** Where the story said it last, for the notebook. */
@@ -288,7 +288,7 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
             onDraft={(value, taken) => setPlace({ draft: value, ...(taken !== undefined && { replaced: taken }) })} onSay={(value) => settled(() => void say(value))()}
           />
         )}
-        {!knowsWords && !busy && game?.turns.length === 1 && (
+        {!knewWords && !busy && game?.turns.length === 1 && (
           <Text style={noteText}>Bir kelimeye dokun, anlamını gör.</Text>
         )}
         {allShown && !busy && settings.proxy && turn?.source === "authored" && !turn.tappedLineId && (
@@ -305,10 +305,11 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
 }
 
 function HeaderLink({ icon, label, onPress }: { icon: "book" | "past"; label: string; onPress: () => void }) {
+  const size = useTextSize();
   return (
     <Pressable style={styles.link} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
       <Icon name={icon} />
-      <Text style={styles.linkText}>{label}</Text>
+      <Text style={[styles.linkText, { fontSize: Math.min(size - 7, 13) }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -340,8 +341,8 @@ const styles = StyleSheet.create({
   bar: { backgroundColor: "rgba(12,14,20,0.55)" },
   stage: { flex: 1, minHeight: 72, justifyContent: "flex-end", padding: 12 },
   purse: { color: color.gold, fontWeight: "700" },
-  linkText: { color: color.muted, fontSize: 10 },
-  link: { width: 50, height: TOUCH, alignItems: "center", justifyContent: "center" },
+  linkText: { color: color.muted },
+  link: { width: 52, height: TOUCH, alignItems: "center", justifyContent: "center" },
   panel: {
     backgroundColor: "rgba(17,20,28,0.9)", borderTopWidth: 1, borderTopColor: "rgba(232,182,90,0.35)",
     paddingHorizontal: 20, paddingTop: 14, gap: 12, flexShrink: 1,

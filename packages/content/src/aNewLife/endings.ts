@@ -60,9 +60,9 @@ export const MARKS: World["marks"] = [
   { flag: "knows_rolf", textTr: "Rolf'un zayıf noktası: Jeanne'in çorbası." },
   { flag: "knows_weakness", textTr: "Tüccar korkunca iki katını ödüyor." },
   { flag: "found_the_line", textTr: "Tuhaf satırı buldun. Bu kâğıt artık bir kanıt." },
-  { flag: "letter_explained", textTr: "Rahip mektuptaki tuhaf satırı açıkladı. Bu kâğıt artık bir kanıt." },
+  { flag: "letter_explained", textTr: "Rahip mektubun sırrını anladı. Bu kâğıt artık bir kanıt." },
   { flag: "confronted", textTr: "Tüccar artık sana güvenmiyor." },
   { flag: "gave_it_back", textTr: "Mektup artık sende değil." },
   { flag: "sold_it", textTr: "Mektup artık sende değil." },
-  { flag: "way_out", textTr: "Kapı boş. Şimdi kaçabilirsiniz." },
+  { flag: "way_out", textTr: "Yol açık. Şimdi kaçabilirsiniz." },
 ];

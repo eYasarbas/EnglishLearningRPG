@@ -112,7 +112,7 @@ function Merchant(props: Props) {
       <Path d="M-70 82 Q-40 98 0 88 Q40 98 70 82 M-52 68 l6 18 M-30 60 l5 24 M30 60 l-5 24 M52 68 l-6 18" stroke="#5E5141" strokeWidth={2.4} fill="none" />
       <Path d="M0 132 V520" stroke="#432B19" strokeWidth={5} />
       {[170, 220, 270].map((y) => <Circle key={y} cx={12} cy={y} r={4.6} fill="#C99A4B" />)}
-      <Arms x={118} y={172} sleeve="#75492B" fold="#432B19" skin={look.skin} shade={look.shade} />
+      <Arms x={104} y={172} sleeve="#75492B" fold="#432B19" skin={look.skin} shade={look.shade} />
       <Path d="M-45 -40 Q-50 10 -38 40 L38 40 Q50 10 45 -40Z" fill="#827C73" />
       <Path d={HEAD} fill={look.skin} />
       <Path d="M-40 -14 Q-46 34 -30 58 Q-14 86 0 88 Q14 86 30 58 Q46 34 40 -14 Q36 12 24 16 Q14 10 0 14 Q-14 10 -24 16 Q-36 12 -40 -14Z" fill="#A8A299" />
@@ -138,7 +138,7 @@ function Colette(props: Props) {
         <Path d="M-104 520 Q-108 128 -56 92 L-20 74 H20 L56 92 Q108 128 104 520Z" fill="#4E6A7C" />
         <Path d="M-40 84 Q0 128 40 84 L34 76 H-34Z" fill="#EDE4D2" />
         <Path d="M-46 150 Q0 172 46 150 L62 520 H-62Z" fill="#DDD2BD" /><Path d="M-20 164 L-28 520 M20 164 L28 520" stroke="#B9AC93" strokeWidth={3} />
-        <Arms x={98} y={186} sleeve="#577587" fold="#364E5D" skin={look.skin} shade={look.shade} />
+        <Arms x={84} y={186} sleeve="#577587" fold="#364E5D" skin={look.skin} shade={look.shade} />
         <Path d="M-17 50 H17 L22 84 Q0 100 -22 84Z" fill={look.shade} />
       </G>
       <Path d="M-46 -20 Q-56 40 -44 66 Q-30 50 -34 0Z M46 -20 Q56 40 44 66 Q30 50 34 0Z" fill="#8A4F2E" />
@@ -167,7 +167,7 @@ function Martin(props: Props) {
         <Path d="M-20 70 Q0 86 20 70 V84 Q0 100 -20 84Z" fill="#E9E3D5" />
         <Path d="M-26 96 Q-14 138 0 152 Q14 138 26 96" stroke="#A88A50" strokeWidth={2.4} fill="none" />
         <Path d="M0 150 V184 M-10 161 H10" stroke="#C9A25E" strokeWidth={6} />
-        <Arms x={104} y={200} sleeve="#2F2C37" fold="#15131B" skin={look.skin} shade={look.shade} />
+        <Arms x={90} y={200} sleeve="#2F2C37" fold="#15131B" skin={look.skin} shade={look.shade} />
         <Path d="M-18 50 H18 L22 78 Q0 92 -22 78Z" fill={look.shade} />
       </G>
       <G transform="scale(0.9 1.04)"><Path d={HEAD} fill={look.skin} /></G>
@@ -191,7 +191,7 @@ function Jeanne(props: Props) {
         <Path d="M-124 520 Q-128 132 -66 94 L-22 74 H22 L66 94 Q128 132 124 520Z" fill="#8C3B2E" />
         <Path d="M-56 92 Q-40 140 0 142 Q40 140 56 92 L30 76 Q0 98 -30 76Z" fill="#EFE3CB" />
         <Path d="M-52 160 Q0 186 52 160 L70 520 H-70Z" fill="#C9B48E" /><Path d="M-52 160 Q0 186 52 160" stroke="#5E2A20" strokeWidth={5} fill="none" />
-        <Arms x={116} y={188} sleeve="#9A4333" fold="#5E2A20" skin={look.skin} shade={look.shade} />
+        <Arms x={102} y={188} sleeve="#9A4333" fold="#5E2A20" skin={look.skin} shade={look.shade} />
         <Path d="M-20 50 H20 L26 86 Q0 102 -26 86Z" fill={look.shade} />
       </G>
       <Path d="M-48 -16 Q-66 40 -48 62 Q-30 60 -36 8Z M48 -16 Q66 40 48 62 Q30 60 36 8Z" fill="#3A2219" />

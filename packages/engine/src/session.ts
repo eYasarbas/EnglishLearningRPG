@@ -331,7 +331,9 @@ export class GameSession {
     const inScene = this.log.slice(Math.max(0, this.log.map((t) => t.cardId === turn.cardId && t.playerText === null).lastIndexOf(true)));
     const said = inScene.flatMap((t) => (t.playerText ? [plain(t.playerText)] : []));
     const opening = (hint: string) => plain(hint).replace(/[.?! ]+$/, "");
-    const used = (hint: string) => /\.\.\./.test(hint) && opening(hint).split(" ").length > 2 && said.some((t) => t.startsWith(opening(hint)));
+    const starts = (part: string) => part.split(" ").length > 2 && said.some((t) => t.startsWith(part));
+    // "I'm sorry. I..." is used up by a plain "I'm sorry".
+    const used = (hint: string) => /\.\.\./.test(hint) && (starts(opening(hint)) || (/[.!] /.test(hint) && starts(opening(hint.split(/[.!] /)[0]!))));
     const others = inScene.flatMap((t) => (t.id === turn.id ? [] : t.hintStarters)).filter((h) => /\.\.\./.test(h) && !hints.includes(h));
     const fresh = hints.filter((h) => !used(h));
     if (this.card?.interaction !== "conversation" || fresh.length === hints.length) return hints.slice(0, 3);

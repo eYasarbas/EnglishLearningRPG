@@ -114,6 +114,8 @@ interface Person {
   pressed: [string, string];
   rude: string;
   rest: [string, string];
+  /** Why there is no more time to talk. */
+  timeUp: string;
 }
 
 /** What a villager does with every answer that is not about a topic. */
@@ -142,7 +144,7 @@ function villager(p: Person): Pick<ConversationCard, "misheard" | "pressed" | "r
       warning: reply(`${p.is} has work to do and asks what the player wants.`, [line("concerned", "I have work to do. What do you want to know?")]),
       closing: reply(`${p.is} goes back to work.`, [beats([tell("There is work to do here, and you are only standing in the way. You go.")])], { ends: "talked" }),
     },
-    limit: { answers: 5, closing: reply("Then people come, and there is no time to talk. The player goes.", [beats([tell("Two men come closer, and they are listening. It is better to go now.")])], { ends: "talked" }) },
+    limit: { answers: 5, closing: reply("Then people come, and there is no time to talk. The player goes.", [beats([tell(p.timeUp)])], { ends: "talked" }) },
   };
 }
 
@@ -179,6 +181,7 @@ const { again: coletteAgain, ...colette } = villager({
   notEnglish: "What was that? English, please. I learned it from the soldiers.",
   pressed: ["I've said enough about that.", "Please. The walls have ears."],
   rude: "Go away, or I'll call my husband.", rest: ["I only carry water.", "Hm. You talk like nobody I know."],
+  timeUp: "Two men come closer, and they are listening. It is better to go now.",
 });
 export const theWell: ConversationCard = {
   ...PLACE, ...colette, deflect: [...PLACE.deflect],
@@ -223,7 +226,7 @@ export const theWell: ConversationCard = {
       ], ["Who is Father...?", "Where is...?", "Why should I hide...?"], { events: [flag("bird_lead")] }),
     topic("letter", "The player shows her the merchant's letter.", /\b(letter|paper)\b/, "She cannot read. She knows the merchant's hand on the paper, and sends the player to the priest.", [
       tell("She doesn't touch it. She knows whose paper it is."), say(WELL, "concerned", "I can't read. Father Martin can. Hide it!"),
-    ], COLETTE),
+    ], COLETTE, {}, { when: [HAS_LETTER] }),
     rouen(WELL, "A day that way, past the forest. A big town. Big enough to lose somebody."),
     topic("father", "The player asks about Father Martin or the church.", /\b(father|martin|priest|church)\b/, "The priest is in the church. His door is always open.", [
       say(WELL, "neutral", "In the church, over there. His door is always open. He hears everything and says nothing."),
@@ -285,6 +288,7 @@ const { again: martinAgain, ...martin } = villager({
   notEnglish: "I know Latin, French and bad English. That was none of them.",
   pressed: ["I have told you what I know.", "Some answers are not mine to give."],
   rude: "Not in this house.", rest: ["That is a question for God. He is slow to answer.", "I'm listening."],
+  timeUp: "An old woman comes in and sits down, very near. It is better to go now.",
 });
 export const theChurch: ConversationCard = {
   ...PLACE, ...martin, deflect: [...PLACE.deflect],
@@ -404,6 +408,7 @@ const { again: jeanneAgain, ...jeanne } = villager({
   notEnglish: "Pretty words! What do they cost?",
   pressed: ["That song again? Sing another one.", "I told you. Soup makes me talk, not questions."],
   rude: "Out! And wipe your feet on the way.", rest: ["Ask me something easier. Ask me about soup.", "Ha! If you say so."],
+  timeUp: "The door opens. Jeanne looks past you and starts to sing to her soup. It is better to go now.",
 });
 export const theInn: ConversationCard = {
   ...PLACE, ...jeanne, deflect: [...PLACE.deflect],
@@ -462,7 +467,7 @@ export const theInn: ConversationCard = {
     topic("yes_room", "The player says yes to the room.", YES, ROOM.outcome, ROOM.beats, ROOM.hints, { events: ROOM.events }, { unless: NO, replyTo: "room_price", when: [{ flag: "has_room", is: false }] }),
     topic("room_price", "The player asks about a room, or says that they are tired.", /\b(room|bed|tired|sleep|stay|night)\b/, "A room costs two coins. It has its own stairs. She asks if the player wants it.", [
       say(INN, "neutral", "The room at the back. Two coins, with its own stairs. Do you want it?"),
-    ], ["Yes, I'll take...", "No, it's too...", "Do you know...?"], {}, { unless: /\bnot (want|need)\b/ }),
+    ], ["Yes, I'll take...", "No, it's too...", "Do you know...?"], {}, { unless: /\bnot (want|need)\b|^no (room|bed)\b/ }),
     topic("soup_price", "The player asks about the soup or the food.", /\b(soup|food|eat|meal|bread|hungry|what do you have)\b/, "There is only soup today, for one coin. She asks if the player wants it.", [
       say(INN, "neutral", "Soup. One coin. It was a chicken yesterday. Do you want it?"),
     ], ["Yes, I'll take...", "No, thank you. But...", "Do you know...?"], {}, { unless: /\bnot (want|hungry|need)\b/ }),

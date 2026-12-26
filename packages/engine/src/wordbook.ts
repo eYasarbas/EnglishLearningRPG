@@ -51,10 +51,10 @@ const RECALLS = 2;
 /** Two whole scenes lie between. Asked sooner, a word is still in the head and proves nothing. */
 const SCENES_BETWEEN = 3;
 
-/** The word to bring back after this scene: the one looked up most, then the one waiting longest. */
-export function wordToRecall(book: Wordbook, log: WordLog, scene: number): WordNote | null {
+/** The word to bring back after this scene: the one looked up most, then the one waiting longest. Never one from a sentence just read. */
+export function wordToRecall(book: Wordbook, log: WordLog, scene: number, justRead: (sentence: string) => boolean = () => false): WordNote | null {
   if (Object.keys(log.asked).length >= RECALLS || Object.values(log.asked).includes(scene)) return null;
-  const waiting = book.filter((w) => !isLearned(w) && !(w.key in log.asked) && scene - (log.lookedAt[w.key] ?? -SCENES_BETWEEN) >= SCENES_BETWEEN);
+  const waiting = book.filter((w) => !isLearned(w) && !(w.key in log.asked) && !justRead(w.sentence) && scene - (log.lookedAt[w.key] ?? -SCENES_BETWEEN) >= SCENES_BETWEEN);
   const weight = (w: WordNote) => w.looked - (w.passed ?? 0) * 2;
   return waiting.reduce<WordNote | null>((best, w) => (!best || weight(w) > weight(best) ? w : best), null);
 }

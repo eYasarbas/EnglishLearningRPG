@@ -69,7 +69,7 @@ export function Header({ title, subtitle, detail, onBack }: {
         <Text style={styles.backMark}>‹</Text>
       </Pressable>
       <View style={{ flex: 1 }}>
-        <Text style={styles.title} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</Text>
+        <Text style={[styles.title, title.length > 20 && styles.longTitle]} numberOfLines={2}>{title}</Text>
         {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
       </View>
       {detail}
@@ -78,6 +78,7 @@ export function Header({ title, subtitle, detail, onBack }: {
 }
 
 const styles = StyleSheet.create({
+  longTitle: { fontSize: 15, lineHeight: 18 },
   button: {
     minHeight: TOUCH, borderRadius: 12, paddingHorizontal: 20, paddingVertical: 12,
     alignItems: "center", justifyContent: "center",

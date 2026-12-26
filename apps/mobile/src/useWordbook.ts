@@ -48,5 +48,5 @@ export function useWordbook(campaignId: string, scene: number) {
   };
   const forget = (key: string) => setBook(forgetWord(latest.current, key));
   const restore = (word: WordNote) => setBook(putBack(latest.current, word));
-  return { book, log, looked, lookUp, recall, forget, restore, toRecall: () => wordToRecall(book, log, scene) };
+  return { book, log, looked, lookUp, recall, forget, restore, toRecall: (justRead: (sentence: string) => boolean) => wordToRecall(book, log, scene, justRead) };
 }

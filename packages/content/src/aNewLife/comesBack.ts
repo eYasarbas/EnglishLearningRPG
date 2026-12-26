@@ -115,10 +115,18 @@ export const heComesBack: ConversationCard = {
       ],
     },
     {
-      id: "shows", replyTo: "saw_it", hint: "The player says yes to showing it, but does not give it yet.",
-      pattern: /^(yes|yeah|ok|sure|fine|all right|of course(?! not))( (sir|please|it is in my pocket))?\W*$/,
+      id: "shows", after: "saw_it", hint: "The player says yes to showing it, but does not give it yet.",
+      pattern: /^(yes|yeah|ok|sure|fine|all right|of course(?! not))( (sir|please|it is in my pocket))?\W*$|\bin my pocket\b/,
       replies: [reply("The player says yes, but holds nothing out. The merchant wants to have the paper in his hand.", [beats([
-        tell("He holds out his hand. It stays empty."), merchant("suspicious", "Yes is not a paper. Give it to me."),
+        tell("He holds out his hand. It stays empty."), merchant("suspicious", "I want paper, not words. Give it to me."),
+      ], ["Here, take...", "I won't give...", "What will you pay...?"])]), reply("The merchant keeps his hand out and waits.", [beats([
+        tell("His hand is still there, in front of you."), merchant("angry", "Then give it. Now."),
+      ], ["Here, take...", "I won't give...", "What will you pay...?"])])],
+    },
+    {
+      id: "what_is_in_it", after: "saw_it", hint: "The player asks what the paper says.", pattern: /\bwhat (is|does) (in it|on it|in the (paper|letter)|it say|the (paper|letter) say)\b/,
+      replies: [reply("The merchant says that there are only numbers on it.", [beats([
+        merchant("suspicious", "Numbers. Names. Nothing for you. Give it here."),
       ], ["Here, take...", "I won't give...", "What will you pay...?"])])],
     },
     {

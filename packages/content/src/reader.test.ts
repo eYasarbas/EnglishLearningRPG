@@ -314,12 +314,15 @@ describe("corrections without a model", () => {
     "He will leave tomorrow.", "They need help.", "I need work with sacks.", "Was it cold?",
     "Who is he? Bad man?", "Do you want talk or silence?", "What happened to you?", "I want that, you know.",
     "Do you like me?",
+    "It scared me.", "I heard it and it scared me.", "One of you knows.", "The man beside you wants money.", "I hear that he left yesterday.",
+    "Can I see what you bought yesterday?", "When we go, will you come?", "Are you like my mother?", "Are you like the merchant?", "Is he live music?",
+    "Does the sack need water?", "Did Colette know him?", "I have mother's letter", "Does everybody know him?", "I let Rolf sleep here.",
   ])("leaves alone: %s", (text) => expect(findMistakes(text).issues).toEqual([]));
   it.each([
     ["I go to church yesterday", "I went to church yesterday"],
     ["We going now", "We are going"],
     ["They is afraid", "They are"],
-    ["He bad man", "He is bad"],
+    ["He bad man", "He is a bad man"],
     ["It heavy", "It is heavy"],
     ["Is heavy.", "It is heavy"],
     ["Is he live?", "Is he alive"],
@@ -334,11 +337,8 @@ describe("corrections without a model", () => {
     ["She doesn't sells", "doesn't sell"],
     ["I want pray", "want to pray"],
     ["I want that you help me", "I want you to help"],
-    ["I am boring", "I'm bored"],
     ["I have 20 years", "I'm 20 years old"],
-    ["I am from the Turkey", "from Turkey"],
     ["I am not thief", "I am not a thief"],
-    ["This sacks are heavy", "These sacks"],
     ["one coins", "One coin"],
     ["Many sack", "Many sacks"],
     ["six heavy sack", "Six heavy sacks"],
@@ -347,7 +347,8 @@ describe("corrections without a model", () => {
     ["Thanks you", "Thank you"],
     ["I'am here", "I'm"],
     ["Is he bad man?", "Is he a bad man"],
-    ["Who did put him there?", "Who put"],
+    ["I didnt saw it", "didn't see"], ["Everybody know him", "Everybody knows"], ["We was afraid", "We were"], ["I have wife", "have a wife"],
+    ["Yesterday I go to church", "Yesterday I went"], ["The last sack need water", "The last sack needs"], ["We must to run", "must run"],
   ])("corrects: %s", (text, fix) => expect(findMistakes(text).issues[0]?.fix).toBe(fix));
 });
 

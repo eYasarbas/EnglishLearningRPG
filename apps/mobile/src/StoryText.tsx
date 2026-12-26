@@ -46,9 +46,9 @@ export const PlayerLine = memo(function PlayerLine({ world, turn, size, looked, 
       {corrected && (
         <Text style={small}>{notEnglish(world, turn) ? "İngilizcesi" : "Doğrusu"}: {good(corrected)}{issues[0] && `\n${issues[0].noteTr}`}</Text>
       )}
-      {!corrected && issues.map((issue) => (
-        <Text key={issue.quote} style={small}>{issue.quote} → {good(issue.fix)}{`\n${issue.noteTr}`}</Text>
-      ))}
+      {!corrected && issues[0] && (
+        <Text style={small}>{issues[0].quote} → {good(issues[0].fix)}{`\n${issues[0].noteTr}`}{issues.length > 1 && `\nDefterinde ${issues.length - 1} düzeltme daha var.`}</Text>
+      )}
       {!corrected && notEnglish(world, turn) && <Text style={small}>Kısa bir İngilizce cümle dene.</Text>}
       {turn.saying && <Text style={small}>Şöyle de denir: {good(turn.saying)}</Text>}
     </View>

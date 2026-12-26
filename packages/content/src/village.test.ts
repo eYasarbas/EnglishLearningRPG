@@ -99,9 +99,15 @@ describe("The last sack", () => {
   it.each([
     "Let's go", "Follow me", "I will save you", "Can you run?", "Do you know the way to Rouen?", "What should I do?", "Where can we go?", "I can't help you",
     "I don't want to leave you here", "Stay here, I will come back", "I will talk to the merchant", "I'll tell the guards", "Go back in the sack", "Yes", "No",
-    "I don't know what to do", "I am sorry, I must go", "It is not my problem",
+    "I don't know what to do", "I am sorry, I must go", "It is not my problem", "The priest helps the merchant",
+    "I have a room, but it is not safe", "Do we go to the church or the inn?", "You must go to the church alone", "Go away!", "Let's escape",
+    "I need to find your mother", "I need money",
   ])("does not end on: %s", (text) => expect(last(text).ended).toBeNull());
-  it("does not take a doubt for a yes", () => expect(last("I can't help you", "I don't know what to do").ended).toBeNull());
+  it.each([
+    "I don't know what to do", "Of course I won't leave you", "OK, don't cry", "Yes, I will help you", "Yes, stay here", "ok, let's go", "Yes. No! Wait",
+  ])("leaves nobody behind on: %s", (text) => expect(last("I can't help you", text).ended).toBeNull());
+  it.each(["OK, not the guards", "OK, let's hide", "Yes, they are bad", "Yes, tell me about them"])(
+    "calls no guards on: %s", (text) => expect(last("I'll tell the guards", text).ended).toBeNull());
 
   it("pays what was agreed, without the coin paid before, only for silence", () => {
     expect(play("ch1.the_last_sack", HIRED, ["I can't help you", "Yes"], 4).state.money).toBe(13);
