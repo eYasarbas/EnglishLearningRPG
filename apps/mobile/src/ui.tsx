@@ -8,7 +8,7 @@ import { color, TOUCH } from "./theme";
 export const TextSize = createContext(18);
 export const useTextSize = () => useContext(TextSize);
 
-const SETTLE_MS = 350;
+export const SETTLE_MS = 350;
 /** Drops a tap that was meant for what stood here a moment ago. "shown" names what stands here now. */
 export function useSettled(shown: unknown): (work: () => void) => () => void {
   const last = useRef({ shown, at: Date.now() });
@@ -69,7 +69,7 @@ export function Header({ title, subtitle, detail, onBack }: {
         <Text style={styles.backMark}>‹</Text>
       </Pressable>
       <View style={{ flex: 1 }}>
-        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
+        <Text style={styles.title} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</Text>
         {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
       </View>
       {detail}

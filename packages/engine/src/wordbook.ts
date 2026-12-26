@@ -7,6 +7,8 @@ export interface WordNote {
   looked: number;
   /** How often it was remembered since it was last forgotten or looked up. */
   known: number;
+  /** How often the player went on without an answer. */
+  passed?: number;
 }
 /** The word looked up or asked last stands at the end. */
 export type Wordbook = readonly WordNote[];
@@ -25,6 +27,13 @@ export function noteRecall(book: Wordbook, key: string, remembered: boolean): Wo
   return [...book.filter((w) => w !== word), { ...word, known: remembered ? word.known + 1 : 0 }];
 }
 
+/** The player went on without an answer, so other words come first now. */
+export const notePassed = (book: Wordbook, key: string): Wordbook =>
+  book.map((w) => (w.key === key ? { ...w, passed: (w.passed ?? 0) + 1 } : w));
+
+/** Puts back a word that was removed by mistake. */
+export const putBack = (book: Wordbook, word: WordNote): Wordbook => (book.some((w) => w.key === word.key) ? book : [word, ...book]);
+
 export const isLearned = (word: WordNote): boolean => word.known >= LEARNED;
 
 /** What happened with words in one game. Scenes are counted from its start. */
@@ -39,14 +48,15 @@ export const emptyLog = (campaignId: string): WordLog => ({ campaignId, asked: {
 
 /** More than this in one game feels like school. */
 const RECALLS = 2;
-/** Asked sooner, a word is still in the head and proves nothing. */
-const SCENES_BETWEEN = 2;
+/** Two whole scenes lie between. Asked sooner, a word is still in the head and proves nothing. */
+const SCENES_BETWEEN = 3;
 
 /** The word to bring back after this scene: the one looked up most, then the one waiting longest. */
 export function wordToRecall(book: Wordbook, log: WordLog, scene: number): WordNote | null {
   if (Object.keys(log.asked).length >= RECALLS || Object.values(log.asked).includes(scene)) return null;
   const waiting = book.filter((w) => !isLearned(w) && !(w.key in log.asked) && scene - (log.lookedAt[w.key] ?? -SCENES_BETWEEN) >= SCENES_BETWEEN);
-  return waiting.reduce<WordNote | null>((best, w) => (!best || w.looked > best.looked ? w : best), null);
+  const weight = (w: WordNote) => w.looked - (w.passed ?? 0) * 2;
+  return waiting.reduce<WordNote | null>((best, w) => (!best || weight(w) > weight(best) ? w : best), null);
 }
 
 export function parseLog(text: string | null): WordLog {

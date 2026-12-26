@@ -253,7 +253,8 @@ export interface World {
   introTr: string;
   cover: { locationId: string; characterId: string; mood: Expression };
   characters: CharacterDef[];
-  locations: { id: string; name: string; description: string }[];
+  /** "sameAs" names the same place in another state. Whoever stands there stays in the picture. */
+  locations: { id: string; name: string; description: string; sameAs?: string }[];
   facts: FactDef[];
   cards: SceneCard[];
   misheard: Misheard;

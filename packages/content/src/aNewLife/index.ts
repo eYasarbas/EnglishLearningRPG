@@ -50,7 +50,7 @@ export const aNewLife: World = {
     { id: "the_church", name: "The church", description: "a small cold church, candles, one coloured window" },
     { id: "the_inn", name: "The inn", description: "a warm low room with a fire, a big pot of soup and wooden tables" },
     { id: "warehouse", name: "Warehouse", description: "a dark warehouse full of barrels, light falls through a crack in the wall" },
-    { id: "warehouse_guarded", name: "Warehouse", description: "a dark warehouse full of barrels, a very big man stands in the only open door" },
+    { id: "warehouse_guarded", name: "Warehouse", description: "a dark warehouse full of barrels, a very big man near the only open door", sameAs: "warehouse" },
     { id: "village_guards", name: "Village street", description: "a narrow street of stone houses, two guards with spears" },
     { id: "inn_yard", name: "Behind the inn", description: "a dark yard behind the inn in the evening, a cart, one lit window" },
     { id: "forest", name: "The forest", description: "a dark forest at dusk, a narrow path, the village far behind" },

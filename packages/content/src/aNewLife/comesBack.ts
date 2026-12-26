@@ -115,6 +115,19 @@ export const heComesBack: ConversationCard = {
       ],
     },
     {
+      id: "shows", replyTo: "saw_it", hint: "The player says yes to showing it, but does not give it yet.",
+      pattern: /^(yes|yeah|ok|sure|fine|all right|of course(?! not))( (sir|please|it is in my pocket))?\W*$/,
+      replies: [reply("The player says yes, but holds nothing out. The merchant wants to have the paper in his hand.", [beats([
+        tell("He holds out his hand. It stays empty."), merchant("suspicious", "Yes is not a paper. Give it to me."),
+      ], ["Here, take...", "I won't give...", "What will you pay...?"])])],
+    },
+    {
+      id: "why_show", replyTo: "saw_it", hint: "The player asks why.", pattern: /^why\b/,
+      replies: [reply("The merchant says that the paper is his, and wants to know if the player can read.", [beats([
+        merchant("suspicious", "Because it's mine. And you can't read it. Or can you?"),
+      ], ["Here, take...", "I won't give...", "What will you pay...?"])])],
+    },
+    {
       id: "cant_read", hint: "The player says that they cannot read or did not read it.",
       pattern: /\b(can not|not know how to|never learned to|did not) read\b/, unless: /\b(take it|here)\b/,
       replies: [DID_NOT_READ],
@@ -150,7 +163,7 @@ export const heComesBack: ConversationCard = {
     },
     {
       id: "denies", hint: "The player says they saw nothing, or asks what paper he means.",
-      pattern: /^no\b(?! (problem|i have))|\b(did|do|have) not (see|have|know|find|found|seen|saw|your)\b|\b(saw|found|see) nothing\b|^nothing\b|\bno paper\b|\bnever\b|\bnot (here|find|take|took|know this)\b|\bno\W*$/,
+      pattern: /^no\b(?!\W+(problem|i (have|found|saw)(?! (nothing|no)\b)))|\b(did|do|have) not (see|have|know|find|found|seen|saw|your)\b|\b(saw|found|see) nothing\b|^nothing\b|\bno paper\b|\bnever\b|\bnot (here|find|take|took|know this)\b|\bno\W*$/,
       replies: [reply(
         `The player says they did not see a paper. The merchant looks at the player's hands, then goes back to his cart. ${POINTING.outcome}`,
         [beats([

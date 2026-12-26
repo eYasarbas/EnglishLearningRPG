@@ -44,7 +44,7 @@ export const ENDINGS: Ending[] = [
     id: "left", when: ended("left"), titleTr: "Karanlıkta tekerlek sesi",
     textTr: "Araba Perrin'le birlikte gitti. Cebinde artık kuşun iki yarısı da var.",
     nextTr: "Araba Rouen'a gidiyor. Bir günlük yol, bir gecelik fark.",
-    hintTr: "Karar vermekte geç kal.",
+    hintTr: "Çocukla konuşup dur, nereye gideceğinizi hiç söyleme.",
   },
 ];
 

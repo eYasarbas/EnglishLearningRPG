@@ -101,7 +101,7 @@ export const BASICS: Record<string, string> = {
   counted: "saydım, saydı; sayılmış", counts: "sayar", course: "“of course” ile: elbette", cry: "ağlamak", cut: "kesti; kesmek",
   dark: "karanlık", day: "gün", deal: "anlaşma", did: "yaptı; geçmiş zaman yardımcısı", "didn't": "yapmadı; geçmiş zaman olumsuzu",
   dinner: "akşam yemeği", dish: "yemek, tabak", do: "yapmak; soru yardımcısı", does: "yapar; soru yardımcısı",
-  "doesn't": "yapmaz; olumsuz yardımcısı", "don't": "yapma; olumsuz yardımcısı", done: "yapılmış, bitmiş", door: "kapı", double: "iki kat",
+  "doesn't": "yapmaz; olumsuz yardımcısı", "don't": "yapma; olumsuz yardımcısı", done: "yapılmış, bitmiş", door: "kapı", double: "iki kat", whose: "kimin", town: "kasaba, şehir", bowl: "kâse", pot: "tencere", until: "-e kadar", beds: "yataklar", worse: "daha kötü", sixth: "altıncı",
   down: "aşağı", dream: "rüya", drink: "içmek", dropped: "düşürdü", ear: "kulak", ears: "kulaklar", easier: "daha kolay", easy: "kolay",
   eat: "yemek (fiil)", eaten: "yemiş", eats: "yer (yemek)", else: "başka", end: "son", enough: "yeterli", even: "bile", evening: "akşam",
   ever: "hiç; herhangi bir zaman", every: "her", everybody: "herkes", everyone: "herkes", everything: "her şey", eyes: "gözler",

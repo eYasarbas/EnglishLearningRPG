@@ -22,7 +22,10 @@ const end = (ends: string, outcome: string, list: Beat[], place?: string, cast?:
   reply(outcome, [beats(list)], { ends, ...(cast && { cast }), ...(place && { events: [to(place)] }) });
 const topic = (id: string, hint: string, pattern: RegExp, replies: Topic["replies"], more: Partial<Topic> = {}): Topic => ({ id, hint, pattern, replies, ...more });
 
-const YES = /^(yes|yeah|yep|ok|sure|of course|i do(?! not)|i am sure|i have to|i must)\b(?!.*\bbut\b)(?!.*\?)/;
+const YES = /^(yes|yeah|yep|ok|sure|of course(?! not)|i do(?! not)|i am sure|i have to|i must)\b(?!.*\bbut\b)(?!.*\?)/;
+const NO = /^(no|never|of course not)\b/;
+/** "OK, I will help you" is no yes to "So you are leaving me here?" */
+const CARES = /^(?!.*\b(?:not|no|never)\b).*\b(?:help|stay|together|save|take you|with (?:you|me))\b/;
 /** Somewhere, but he does not say where. */
 const COME_ON = /\b(follow me|come (with me|on)|get out|(let us|we (can|must|should|will|have to|need to)) (go|leave|hide|move)|take you|save you|hide)\b|^(ok )?(go|leave|hide|now)\W*$/;
 const PRIEST = "church|priest|father martin|martin";
@@ -32,17 +35,20 @@ const RUN = new RegExp(`${goesTo(FOREST).source}|${decides("(?:let us|we|i) (?:(
 const CHURCH = new RegExp(`${goesTo(PRIEST).source}|${decides(`(?:${PRIEST})\\b.*\\b(?:help|helps|hide|save)`).source}`);
 const TO_INN = new RegExp(`${goesTo(INN).source}|${decides("(?:i|we) have (?:a|my|the) room|my room").source}`);
 const ANY_PLACE = new RegExp([RUN, CHURCH, TO_INN].map((r) => r.source).join("|"));
+const STAYS_WITH_HIM = new RegExp(`${ANY_PLACE.source}|${CARES.source}`);
 const LEAVING = new RegExp(`${COME_ON.source}|\\b(${FOREST}|${PRIEST}|${INN}|run|running|escape|home)\\b`);
-const GUARD = "guards?|police|soldiers";
+/** "Tell me about the guards" only asks. */
+const GUARD = "(?<!about )(?<!about the )(?:guards?|police|soldiers)";
 /** "Are the guards bad?" is no decision to call them. */
-const TELL_GUARDS = new RegExp(`${goesTo(GUARD).source}|${decides(`(?:tell|show|call|talk to|speak to|say (?:it |this )?to|trust)\\b.*\\b(?:${GUARD})`).source}`);
+const TELL_GUARDS = new RegExp(`${goesTo(GUARD).source}|${decides(`(?:tell(?! me)|show|call|talk to|speak to|say (?:it |this )?to|trust)\\b.*\\b(?:${GUARD})`).source}`);
 /** A question about the boy or the way is not a decision yet. */
 const ONLY_ASKS = /^(do|can|could|are|did|will) you\b|^(is|where|what|who|why|how)\b/;
 /** The player does not want to help. */
-const GOES = /\b(can not|not want to|will not|not going to) help\b|\b(go|get|climb) back\b|\bback in(to)?\b|\bstay (there|in)\b|\bclose (the|your) sack\b|\b(want|take|need) (the |my )?(money|coins)\b|\bnot my (problem|business)\b|\bleave (you|him)\b|\bi (must|have to|want to|should|need to|will) (go|leave|work)( now)?\W*$|^(no |sorry |ok )?i (go|leave)( now)?\W*$|\bgood ?bye\b/;
+const GOES = /\b(can not|not want to|will not|not going to) help\b|\b(go|get|climb) back\b|\bback in(to)?\b|\bstay (there|in)\b|\bclose (the|your) sack\b|\bnot my (problem|business)\b|\bleave (you|him)\b|\bi (must|have to|want to|should|need to|will) (go|leave|work)( now)?\W*$|^(no |sorry |ok )?i (go|leave)( now)?\W*$|\bgood ?bye\b/;
 const STAYS = new RegExp(`\\bnot (\\w+ ){0,2}(leave (you|him)|close)\\b|\\bnever leave\\b|\\?|${ONLY_ASKS.source}`);
 
 const GUARDS_YES = end("guards_yes", "The player shows the guards the merchant's paper. They read it, find the boy, and tie the merchant's hands. The merchant says that somebody will ask for his money back.", [
+  tell("You run into the street with the paper in your hand."),
   tell("The guard hears your English and puts a hand on his knife. Then you give him the paper."),
   tell("He reads it twice. He looks at the last sack. Then he shouts for the others."),
   merchant("angry", "You cost me two hundred coins, stranger. Somebody will want them back."),
@@ -126,10 +132,11 @@ export const theLastSack: ConversationCard = {
     // Answers to what he asked a moment ago.
     topic("sure_guards", "The player still wants to tell the guards.", YES, [GUARDS_YES], { replyTo: "guards", when: PROOF, unless: ANY_PLACE }),
     topic("sure_guards_no_proof", "The player still wants to tell the guards.", YES, [GUARDS_NO], { replyTo: "guards_no_proof", when: NO_PROOF, unless: ANY_PLACE }),
-    topic("sure_deliver", "The player confirms that they leave the boy.", YES, [DELIVERED], { replyTo: "deliver", when: [{ flag: "hired" }], unless: ANY_PLACE }),
-    topic("sure_leave", "The player confirms that they leave the boy.", YES, [LEFT], { replyTo: "leave_him", when: [{ flag: "hired", is: false }], unless: ANY_PLACE }),
-    ...["deliver", "leave_him", "guards", "guards_no_proof"].map((id) =>
-      topic(`not_${id}`, "The player changes their mind.", /^(no|never|of course not)\b/, [
+    topic("sure_deliver", "The player confirms that they leave the boy.", YES, [DELIVERED], { replyTo: "deliver", when: [{ flag: "hired" }], unless: STAYS_WITH_HIM }),
+    topic("sure_money", "The player confirms that they leave the boy.", YES, [DELIVERED], { replyTo: "wants_money", unless: STAYS_WITH_HIM }),
+    topic("sure_leave", "The player confirms that they leave the boy.", YES, [LEFT], { replyTo: "leave_him", when: [{ flag: "hired", is: false }], unless: STAYS_WITH_HIM }),
+    ...["deliver", "wants_money", "leave_him", "guards", "guards_no_proof"].map((id) =>
+      topic(`not_${id}`, "The player changes their mind.", id.startsWith("guards") ? NO : new RegExp(`${NO.source}|${CARES.source}`), [
         reply("The player changes their mind. The boy asks where they go.", [beats([perrin("happy", "I knew it. The one with the bird doesn't leave."), perrin("concerned", "So where do we go?")], WHERE_TO)]),
       ], { replyTo: id, unless: new RegExp(`${ANY_PLACE.source}|${COME_ON.source}|${GOES.source}`) })),
     // What the player can ask.
@@ -151,7 +158,7 @@ export const theLastSack: ConversationCard = {
     ], { unless: /\bmother\b/ }),
     topic("mother", "The player asks where his mother or family is.", /\b(mother|father|parents|family|mum|mom|dad)\b/, [
       reply("His mother is in Rouen, behind a blue door.", [beats([perrin("sad", "My mother is in Rouen. Behind a blue door. That's all I know.")], WHERE_TO)]),
-    ], { unless: /\bfather martin\b|\b(take|bring|go|run) (you )?to\b|\bfind\b/ }),
+    ], { unless: /\bfather martin\b|\b(take|bring|go|run) (you )?to\b/ }),
     // The door.
     topic("back_door", "The player looks for or knows another door.", /\b(back|other|another|second|small) (door|way|exit)\b|\bbroken lock\b|\bbehind the barrels\b|\bcolette\b/, [
       reply("The player remembers the small back door with the broken lock. It opens. Now they can leave.", [beats([
@@ -172,12 +179,17 @@ export const theLastSack: ConversationCard = {
       reply("The player shouts something to Rolf. He thinks for a long time, and then he goes out to look. The door is free, but not for long.", [beats([
         tell("You shout to Rolf. He thinks about your words. It takes a long time. Then he goes out to look."), perrin("concerned", "He'll be back soon. Where do we go?"),
       ], WHERE_TO)], { events: [flag("way_out"), to("warehouse")] }),
-    ], { when: BLOCKED, unless: /\bwho is\b|\b(guards?|police|soldiers)\b/ }),
+    ], { when: BLOCKED, unless: /\bwho is\b|\bcome here\b|\b(guards?|police|soldiers|coins?|money|pay|silver|bribe)\b/ }),
+    topic("rolf_comes", "The player calls Rolf over.", /\brolf\b.*\bcome here\b|\bcome here\b.*\brolf\b/, [
+      reply("Rolf takes one step towards them. The boy hides. Rolf forgets why he came and goes back to the door.", [beats([
+        tell("Rolf takes one step. Then he forgets why, and goes back to the door."), perrin("surprised", "Not here! Out! Send him out!"),
+      ], DOOR)]),
+    ], { when: BLOCKED }),
     topic("pays_rolf", "The player pays Rolf the five coins.", new RegExp(`${YES.source}|\\b(take|here|five|5|pay|give)\\b`), [
       reply("The player pays Rolf five coins. He turns around and looks at the wall. The door is free.", [beats([
         tell("Five coins. Rolf turns around and looks at the wall."), perrin("happy", "Nobody ever paid for me. Not like that. Where do we go?"),
       ], WHERE_TO)], { events: [{ type: "money_changed", amount: -5, reason: "paid Rolf" }, flag("way_out")] }),
-    ], { replyTo: "bribe", when: [...BLOCKED, { money: 5 }], unless: /\b(no|not|never|too much|expensive)\b/ }),
+    ], { replyTo: "bribe", when: [...BLOCKED, { money: 5 }], unless: /\?|^(how|what|why|can|do|is)\b|\b(no|not|never|too much|expensive|one|two|three|four|[1-4])\b/ }),
     // What the player can do. A sad end is asked about twice.
     topic("bribe", "The player wants to give Rolf money.", /\b(coins?|money|pay|silver|bribe)\b/, [
       reply("Rolf looks at the player's purse and holds up five fingers. For five coins he sees nothing.", [beats([
@@ -205,7 +217,12 @@ export const theLastSack: ConversationCard = {
       ], WHERE_TO)]),
       reply("The boy does not know more about the guards.", [beats([perrin("concerned", "That's all I know about them. Where do we go?")], WHERE_TO)]),
     ], { unless: ANY_PLACE }),
-    topic("deliver", "The player will not help, wants the money, or tells the boy to go back into the sack.", GOES, [
+    topic("wants_money", "The player only speaks about their money.", /\b(want|take|need) (the |my )?(money|coins)\b/, [
+      reply("The boy understands: the money is for the sacks, and he is in one of them. He asks if the player really leaves him.", [beats([
+        tell("The money is for six sacks. He is in the sixth, and he knows it."), perrin("sad", "So you are leaving me here?"),
+      ], ["Yes, because...", "No, we can go to...", "I don't know what..."])]),
+    ], { when: [{ flag: "hired" }], unless: STAYS }),
+    topic("deliver", "The player will not help, or tells the boy to go back into the sack.", GOES, [
       reply("The boy does not cry. He asks if the player really leaves him.", [beats([
         tell("He doesn't cry. He only looks at your half of the bird."), perrin("sad", "So you are leaving me here?"),
       ], ["Yes, because...", "No, we can go to...", "I don't know what..."])]),
@@ -230,9 +247,9 @@ export const theLastSack: ConversationCard = {
       reply("Rolf is still at the door. The boy says that somebody has to call him away.", [beats([perrin("concerned", "He is still there. Tell him something. Anything!")], DOOR)]),
       reply("Rolf hears a horse outside and goes to look. The door is free, but not for long.", [beats([
         sound("Outside, the merchant's horse screams."), tell("Rolf turns around and goes to look. The door is free."), perrin("concerned", "Now! Where do we go?"),
-      ], WHERE_TO)], { events: [flag("way_out")] }),
+      ], WHERE_TO)], { events: [flag("way_out"), to("warehouse")] }),
     ], { when: BLOCKED, unless: ONLY_ASKS }),
-    topic("wait", "The player tells the boy to wait or to stay here, and promises to come back.", /\b(wait|stay (here|quiet)|come back|be back|return)\b/, [
+    topic("wait", "The player tells the boy to wait or to stay here, and promises to come back.", /\b(wait|(?<!\bnot )stay (here|quiet)|come back|be back|return)\b/, [
       reply("The boy does not want to wait. Everybody says that they come back.", [beats([perrin("sad", "Everybody says that. Nobody comes back. Together, or not at all.")], WHERE_TO)]),
     ]),
     topic("fight", "The player wants to talk to the merchant or fight him.", /\b(talk|speak|fight|stop|hit|tell|kill|hurt|attack)\b.*\b(merchant|him)\b/, [

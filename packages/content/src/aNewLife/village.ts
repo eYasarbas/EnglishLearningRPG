@@ -85,16 +85,22 @@ export const theVillageAgain: PlanCard = {
 
 // -------------------------------------------------------------- the people
 
-const SILENCE = /\b(why|what)\b.*\b(quiet|silent|silence|stop(ped)?|afraid|scared|close|closed|closing|looking|look|staring|happened|happening|wrong|talk(ing)?|sing(ing)?)\b|\b(everyone|everybody|people|they|you) (is|are|was|were|all )?\s?(so |very )?(quiet|silent|afraid|scared|stopped)\b|\bwhat are (you|they|people) afraid of\b|\bclosed (the|their|all|your)\b|\b(are you|is everyone|are they) (afraid|scared)\b/;
+const SILENCE = /^why (did|is) (everybody|everyone)$|\b(why|what)\b.*\b(quiet|silent|silence|stop(ped)?|afraid|scared|close|closed|closing|looking|look|staring|happened|happening|wrong|talk(ing)?|sing(ing)?)\b|\b(everyone|everybody|people|they|you) (is|are|was|were|all )?\s?(so |very )?(quiet|silent|afraid|scared|stopped)\b|\bwhat are (you|they|people) afraid of\b|\bclosed (the|their|all|your)\b|\b(are you|is everyone|are they) (afraid|scared)\b/;
 const HIM = /\b(merchant|cart|sacks?|(that|the|this|old) man|who is he|(about|of|know|trust|for|like|with) him|is he|he is|his (name|work|cart|sacks)|the salt|sells?)\b/;
-const BIRD = /\b(bird|wooden|toy|my pocket|half(?! (a |of (a |the )?)?(bread|coins?|soup|money)))\b|\b(look at|know|seen|what is) (this|it)\W*$|\blook at this\b/;
+const BIRD = /^(?!.*\b(?:letter|paper)\b).*(?:\b(bird|wooden|toy|my pocket|half(?! (a |of (a |the )?)?(bread|coins?|soup|money)))\b|\b(look at|know|seen|what is) (this|it)\W*$|\blook at this\b)/;
+const WHY_NOT = /\bwhy (did|do) not (you|they)\b|\bwhy you (did|do) not\b/;
 const LETTER = /\b(letter|paper|air|hole|read)\b|\bwhat does it say\b/;
 const THANKS = /^(ok |oh |yes |well )?(thanks|thank you)\b/;
 const YES = /^(yes|yeah|yep|ok|sure|please|good|fine|all right|i (will )?(take|want|have) (it|one|that))\b(?!.*\bbut\b)|\bgive me (one|it)\b/;
 const BYE = /^((ok|thanks|thank you|well|now)[., ]+)*i (am )?(go|going|leave|leaving)( now)?\W*$|\. i (go|leave) now\b|\b(good ?bye|bye|i (must|have to|need to|should|will|am going to) (go|leave)( now)?|see you|have a (good|nice) day)\b/;
+/** She or he tells where Rouen is, because everybody here speaks of it. */
+const rouen = (id: string, text: string): Topic => ({
+  id: "rouen", hint: "The player asks where Rouen is, how far it is, or what it is.", pattern: /\b(where|how far|what|which way|way to)\b.*\brouen\b/,
+  replies: [reply("Rouen is the big town, a day away on the road past the forest.", [beats([say(id, "neutral", text)])])],
+});
 const HELLO = /^(hello|hi|hey|good (morning|day|evening)|excuse me)\b|\bmy name\b|\bnice to meet\b|\bhow are you\b/;
-const WHO = /\bwho are you\b|\byour (name|job|work)\b|\bwhat do you do\b|\bdo you (live|work) here\b|\bwhat is this place\b|\bwhat are you doing\b/;
-const WHERE = /\bwhere am i\b|\bwhere is rouen\b|\bwhat (place|village|town|year) is\b|\bwhere is this\b|\bwhat is (this|the) (village|town|name)\b|\b(i am|i was) lost\b|\bwhere (are we|we are)\b|\bwhere is (home|england|turkey)\b/;
+const WHO = /\bwho are you\b|\byour (name|job|work)\b|\bwhat do you do\b|\bdo you (live|work) here\b|\bwhat are you doing\b/;
+const WHERE = /\bwhere am i\b|\bwhat is this place\b|\bwhat (place|village|town|year) is\b|\bwhere is this\b|\bwhat is (this|the) (village|town|name)\b|\b(i am|i was) lost\b|\bwhere (are we|we are)\b|\bwhere is (home|england|turkey)\b/;
 
 interface Person {
   id: string;
@@ -215,6 +221,10 @@ export const theWell: ConversationCard = {
       "She covers the bird with her hand and says that the priest has seen one like it.", [
         tell("She puts her wet hand over the bird."), say(WELL, "surprised", "Hide that! Father Martin has seen one. Ask him, not me."),
       ], ["Who is Father...?", "Where is...?", "Why should I hide...?"], { events: [flag("bird_lead")] }),
+    topic("letter", "The player shows her the merchant's letter.", /\b(letter|paper)\b/, "She cannot read. She knows the merchant's hand on the paper, and sends the player to the priest.", [
+      tell("She doesn't touch it. She knows whose paper it is."), say(WELL, "concerned", "I can't read. Father Martin can. Hide it!"),
+    ], COLETTE),
+    rouen(WELL, "A day that way, past the forest. A big town. Big enough to lose somebody."),
     topic("father", "The player asks about Father Martin or the church.", /\b(father|martin|priest|church)\b/, "The priest is in the church. His door is always open.", [
       say(WELL, "neutral", "In the church, over there. His door is always open. He hears everything and says nothing."),
     ], COLETTE),
@@ -320,7 +330,10 @@ export const theChurch: ConversationCard = {
     topic("confession", "The player asks what he or the people saw, or why he said nothing.", /\bwhat (did|do|have) (you|they|people)\b|\bwhy (did|do) not (you|they)\b|\bdid you (see|say|know|tell)\b|\bsaw something\b/,
       "One night the priest saw six sacks on the cart. One of them coughed. He told himself that sacks do not cough.", [
         say(PRIEST, "sad", "One night I saw his cart. Six sacks. One of them coughed."), say(PRIEST, "sad", "I told myself: sacks don't cough. And I went to bed."),
-      ], ["Why didn't you...?", "What is in...?", "Can you help...?"], { events: [flag("knows_rumour")] }),
+      ], ["Why didn't you...?", "What is in...?", "Can you help...?"], { events: [flag("knows_rumour")] }, { unless: WHY_NOT }),
+    topic("why_silent", "The player asks why he did not help, tell somebody or call the guards.", WHY_NOT, "He was afraid. The guards drink with the merchant, and the village needs his money.", [
+      say(PRIEST, "sad", "The guards drink with him. And I was afraid. That is the whole answer."), say(PRIEST, "concerned", "Next time I will open the door. Tell me when."),
+    ], ["Can you help...?", "What is in...?", "I found..."]),
     topic("his_money", "The player asks why the merchant gives money to the church.", /\b(money|coins?|give|gives|candlestick|silver)\b/, "The priest thinks that the merchant buys silence with it.", [
       say(PRIEST, "concerned", "I think he buys something with it. I think he buys quiet."),
     ], MARTIN),
@@ -336,6 +349,10 @@ export const theChurch: ConversationCard = {
       "The merchant gives the church money every month. The priest never asked why, and he should.", [
         say(PRIEST, "concerned", "He gives the church five coins every month. I never asked why."), tell("He looks at the new silver candlestick."), say(PRIEST, "sad", "I should."),
       ], ["Why does he...?", "What is in...?", "Can you help...?"], { events: [flag("knows_rumour")] }),
+    topic("no_god", "The player says that they do not believe in God.", /\bnot believe\b|\bno god\b/, "The priest takes it kindly. The door is open for everybody.", [
+      say(PRIEST, "happy", "He doesn't mind. And my door is open for everybody."),
+    ], MARTIN),
+    rouen(PRIEST, "One day that way, past the forest, if nobody stops you."),
     topic("pray", "The player wants to pray, or talks about God.", /\b(pray|god|jesus|church|candle)\b/, "The priest gives the player a candle.", [
       say(PRIEST, "happy", "Then light one. It costs nothing."), tell("Your candle is small, but it doesn't go out."),
     ], MARTIN),
@@ -424,14 +441,21 @@ export const theInn: ConversationCard = {
       "Rolf works for the merchant. He is as strong as a bull, and he can never say no to her soup.", [
         say(INN, "happy", "Rolf? Strong as a bull, and he thinks like one."), say(INN, "neutral", "But say the word 'soup', and he runs to me."),
       ], JEANNE, { events: [flag("knows_rolf")] }),
-    topic("both", "The player buys soup and a room.", /\bboth\b|\bsoup and (a |the )?(room|bed)\b|\b(room|bed) and (a |some |the )?(hot )?soup\b/, "The player buys soup and a room for three coins.", [
+    topic("what_soup", "The player asks what is in the soup.", /^what (is|kind)\b/, "Mostly water, she says, and one old chicken.", [
+      say(INN, "happy", "Water, love. And one very old chicken. So, yes or no?"),
+    ], ["Yes, I'll take...", "No, thank you. But...", "Do you know...?"], {}, { replyTo: "soup_price" }),
+    topic("two_soups", "The player wants more than one soup.", /^(two|three|2|3)\b/, "One bowl for everybody, because the pot has to last. She asks again.", [
+      say(INN, "neutral", "One bowl for everybody. The pot has to live until tonight. One, then?"),
+    ], ["Yes, one...", "No, thank you. But...", "Do you know...?"], {}, { replyTo: "soup_price" }),
+    rouen(INN, "A day that way, past the forest. The beds are worse, and the soup is worse."),
+    topic("both", "The player buys soup and a room.", /^(ok|yes|sure)\b.*\band (a |the |one )?(room|bed)\b|\bboth\b|\bsoup and (a |the )?(room|bed)\b|\b(room|bed) and (a |some |the )?(hot )?soup\b/, "The player buys soup and a room for three coins.", [
       tell("Three coins. The soup is hot, and next to it she puts down a key."), say(INN, "happy", "The room at the back, with its own stairs. I never count my guests."),
       say(INN, "suspicious", "Only Rolf comes in there sometimes, the merchant's man. He smells my soup from the other side of the village."),
     ], ["Who is that...?", "Why do you say...?", "Do you know...?"], { events: [PAY(3, "soup and a room"), flag("ate_soup"), flag("has_room"), flag("knows_rolf")] },
     { when: [{ flag: "has_room", is: false }, { flag: "ate_soup", is: false }], unless: NO }),
     topic("soup", "The player buys soup or food.", SOUP_PLEASE, SOUP.outcome, SOUP.beats, SOUP.hints, { events: SOUP.events }, { unless: NO, when: [{ flag: "ate_soup", is: false }] }),
     topic("yes_soup", "The player says yes to the soup.", YES, SOUP.outcome, SOUP.beats, SOUP.hints, { events: SOUP.events }, { unless: NO, replyTo: "soup_price", when: [{ flag: "ate_soup", is: false }] }),
-    topic("sleep_talk", "The player asks what the merchant says in his sleep.", /\b(he|his|merchant)\b.*\b(sleep|say|says|talk|talks|dreams?)\b/, "At night the merchant counts to six. Then he says 'quiet!' and wakes up.", [
+    topic("sleep_talk", "The player asks what the merchant says in his sleep.", /\b(he|his|merchant)\b.*\b(sleep|say|says|talk|talks|dreams?)\b|\bwhat\b.*\b(hear|heard|listen)\b|\b(hear|heard)\b.*\bnight\b/, "At night the merchant counts to six. Then he says 'quiet!' and wakes up.", [
       say(INN, "suspicious", "He counts. One, two, three, four, five, six. Then he says 'quiet!' and wakes up."), say(INN, "neutral", "Who says 'quiet' to a sack?"),
     ], JEANNE, { events: [flag("knows_rumour")] }),
     topic("room", "The player takes a room for the night.", ROOM_PLEASE, ROOM.outcome, ROOM.beats, ROOM.hints, { events: ROOM.events }, { unless: NO, when: [{ flag: "has_room", is: false }] }),

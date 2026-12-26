@@ -78,7 +78,7 @@ export function plain(text: string): string {
     .replace(/\b(okay|okey|okk|okays)\b/g, "ok").replace(/\bye(s{2,}|ss)\b/g, "yes").replace(/\balright\b/g, "all right")
     .replace(/\b(becouse|becaus|becuase|coz|cuz|'cause)\b/g, "because")
     .replace(/[^a-z0-9.,!?']+/g, " ")
-    .replace(/(\d),(\d{3})\b/g, "$1$2").replace(/(\d)[.,]\d+/g, "$1").replace(/(\d)([a-z])/g, "$1 $2")
+    .replace(/(\d),(\d{3})\b/g, "$1$2").replace(/\b(\d+)[.,]5\b/g, (_, whole: string) => String(Number(whole) + 1)).replace(/(\d)[.,]\d+/g, "$1").replace(/(\d)([a-z])/g, "$1 $2")
     .replace(/\b(twenty|thirty|forty|fifty) (one|two|three|four|five|six|seven|eight|nine)\b/g,
       (_, tens: string, ones: string) => String(NUMBERS[tens]! + NUMBERS[ones]!))
     .replace(/\s+/g, " ").replace(/\bnot (?:(?:a|so|too|that) )*bad\b/g, "good")

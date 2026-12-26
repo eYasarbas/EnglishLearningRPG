@@ -153,6 +153,18 @@ export const theDeal: NegotiationCard = {
       }],
     },
     {
+      id: "rolf", hint: "The player asks who Rolf is, or says his name.", pattern: /\brolf\b/,
+      replies: [reply("Rolf is the merchant's strong man. He carries what does not want to be carried, and he runs after people who run.", [beats([
+        merchant("neutral", "My strong man. He runs after people who run away with my coins."),
+      ], PRICE_HINTS)], { question: "{offer} coins. Well?" })],
+    },
+    {
+      id: "says_double", hint: "The player says that he pays double, but does not know why.", pattern: /\b(pay|paid|pays|paying) (me )?(double|twice)\b/, when: [{ flag: "knows_weakness", is: false }],
+      replies: [reply("The merchant wants to know who says that he pays double.", [beats([
+        merchant("suspicious", "Double? Who says that? Jeanne talks too much."),
+      ], SACK_HINTS)], { question: "{offer} coins. Well?" })],
+    },
+    {
       id: "someone", hint: "The player says or asks if a person is in the sack, saw a hand, or says that it is no rat.",
       pattern: /\b(saw a (hand|finger|face|foot|leg)|a (small |little )?hand\b|fingers?|who is|person|people in|human|child|kid|boy|girl|(somebody|someone|man|woman) (is )?(in|there)|not (a |the )?rats?|too big|big (for )?(a )?rat)\b/,
       unless: /\bwho is (he|she|paying|coming|your)\b|\b(my|i have|i had|we have|he has|she has) (\w+ ){0,2}(child|kid|boy|girl)\b|\bone person\b|\bi am (a |an |only a )?(\w+ )?(person|human|boy|girl)\b/,
@@ -339,7 +351,7 @@ export const theDeal: NegotiationCard = {
       beats([merchant("concerned", "You are expensive. {offer} coins, then.")], ["All right, {offer} coins.", "One more, because...", "What is in...?"]),
     ]),
     needs_reason: reply("The player asks for more but gives no reason. The merchant stays at {offer} coins and asks why he should pay more.", [
-      beats([merchant("suspicious", "Anyone can say a number. Why should I pay more than {offer} coins?")], ["Because the sacks are...", "Because it's...", "Because I need..."]),
+      beats([merchant("suspicious", "A number is not a reason. Why should I pay more than {offer} coins?")], ["Because the sacks are...", "Because it's...", "Because I need..."]),
       beats([merchant("neutral", "More, more. Everybody wants more. Give me a reason.")], ["Because the sacks are...", "Because I'm...", "It's dangerous, because..."]),
     ]),
     holds_price: reply("The merchant hears the reason, but he will not go above {offer} coins now.", [

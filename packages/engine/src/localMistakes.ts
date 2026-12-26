@@ -25,7 +25,7 @@ const S_FORM: Record<string, string> = {
   work: "works", live: "lives", come: "comes", "don't": "doesn't",
 };
 const SHORT: Record<string, string> = {
-  dont: "don't", doesnt: "doesn't", didnt: "didn't", isnt: "isn't", arent: "aren't", wasnt: "wasn't", im: "I'm", cant: "can't", couldnt: "couldn't",
+  dont: "don't", doesnt: "doesn't", didnt: "didn't", isnt: "isn't", arent: "aren't", wasnt: "wasn't", im: "I'm", cant: "can't", couldnt: "couldn't", youre: "you're", whats: "what's",
 };
 const COMPARED: Record<string, string> = {
   cheap: "cheaper", big: "bigger", small: "smaller", strong: "stronger", heavy: "heavier", easy: "easier", hard: "harder", long: "longer",
@@ -42,7 +42,7 @@ function asked(word: string, who: string, verb: string): string {
 }
 /** Verbs the rules below put back into their plain form: "Did you saw it?", "Does he has a horse?" */
 const plainVerb = (verb: string) => ({ ...BASE, ate: "eat", has: "have", does: "do", goes: "go" } as Record<string, string>)[verb] ?? verb.replace(/s$/, "");
-const SAYS = "sell|buy|want|need|work|live|come|go|pay|help|cry|know|say|look|carry|put|take|speak|drink|sleep|give|bring|like|lie";
+const SAYS = "sell|buy|want|need|work|live|come|go|pay|help|cry|know|say|look|carry|take|speak|drink|sleep|give|bring|like|lie";
 const thirdPerson = (verb: string) => /[^aeiou]y$/.test(verb) ? verb.replace(/y$/, "ies") : /o$/.test(verb) ? `${verb}es` : `${verb}s`;
 const re = (source: string) => new RegExp(source, "i");
 const list = (words: Record<string, string>) => Object.keys(words).join("|");
@@ -75,7 +75,7 @@ const PATTERNS: Pattern[] = [
     find: re(`${START}why\\s+a\\s+sack\\s+needs?\\b`), fix: () => "why does a sack need", topicId: "question_words", noteTr: "Soruda özneden önce does gelir.",
   },
   {
-    find: re(`${START}(why|when|what)\\s+you\\s+(afraid|hear|see|say|think|do|stop\\s+singing)\\b(?=[^.!?]*\\?|\\s*$|\\s+at\\b)`),
+    find: re(`${START}(why|when|what)\\s+you\\s+(afraid|hear|see|say|think|do|stop\\s+singing)\\b(?=[^.!?,]*\\?|\\s*$|\\s+at\\b)`),
     fix: (m) => {
       const what = lower(m[2]);
       return what === "afraid" ? `${lower(m[1])} are you afraid` : `${lower(m[1])} ${/^stop/.test(what) ? "did" : "do"} you ${what}`;
@@ -87,7 +87,7 @@ const PATTERNS: Pattern[] = [
     fix: (m) => `${m[1]} are ${lower(m[2])} ${lower(m[3])}`, topicId: "there_is", noteTr: "Birden fazla şey için are kullanılır.",
   },
   {
-    find: /\b(there(?:\s+is|['’]s)|is\s+there)\s+(child|boy|kid|man|woman|sack|letter|problem|horse|bird|voice|secret|door)\b/i,
+    find: /\b(there(?:\s+is|['’]s)|is\s+there)\s+(child|boy|kid|man|woman|sack|letter|problem|horse|bird|voice|secret|door)\b(?!\s+(?:meat|paper|food|blood|size)\b)/i,
     fix: (m) => `${m[1]} a ${lower(m[2])}`, topicId: "there_is", noteTr: "Tek bir şeyden önce a gelir.",
   },
   {
@@ -102,7 +102,7 @@ const PATTERNS: Pattern[] = [
     fix: (m) => `I didn't ${{ slept: "sleep" }[lower(m[1])] ?? plainVerb(lower(m[1]))}`, topicId: "past_simple", noteTr: "Geçmişte didn't ve yalın fiil kullanılır.",
   },
   {
-    find: re(`${START}are\\s+you\\s+(know|have|want|need|like|see|hear|understand|think)\\b`),
+    find: re(`${START}are\\s+you\\s+(know|have|want|need|like(?!\\s+(?:him|her|them|me|us|that|this)\\b)|see|hear|understand|think)\\b`),
     fix: (m) => `do you ${lower(m[1])}`, topicId: "present_simple", noteTr: "Bu fiillerle soru do ile kurulur.",
   },
   {
@@ -110,7 +110,7 @@ const PATTERNS: Pattern[] = [
     fix: (m) => `${m[1]} ${lower(m[2])}`, topicId: "present_simple", noteTr: "Yalın fiilden önce are gelmez.",
   },
   {
-    find: /\bI\s+have\s+(hungry|thirsty|cold|tired|afraid|sleepy|sick)\b(?!\s+[a-z]*(?:hands?|feet|child|water)\b)/i,
+    find: /\bI\s+have\s+(hungry|thirsty|cold|tired|afraid|sleepy|sick)\b(?=\s*(?:[.!?,]|$)|\s+(?:and|but|because|now|today|please)\b)/i,
     fix: (m) => `I'm ${lower(m[1])}`, topicId: "to_be", noteTr: "Sıfatla have değil am kullanılır.",
   },
   {
@@ -153,7 +153,7 @@ const PATTERNS: Pattern[] = [
     find: /\bspeak\s+english\s+(?:a\s+)?little\b(?!\s+bit)/i, fix: () => "speak a little English", topicId: null, noteTr: "A little, English'ten önce gelir.",
   },
   {
-    find: /\b(sing|sang|sings|speak|work|sleep)\s+((?:very|so|really)\s+)?(beautiful|bad|quiet|quick|slow)(?=\s*(?:[.!?,]|$))/i,
+    find: /(?<!\b(?:your|his|her|my|the|our)\s)\b(sing|sang|sings|speak|work|sleep)\s+((?:very|so|really)\s+)?(beautiful|bad|quiet|quick|slow)(?=\s*(?:[.!?,]|$))/i,
     fix: (m) => `${lower(m[1])} ${lower(m[2])}${lower(m[3])}ly`, topicId: null, noteTr: "Fiili anlatan sözcük -ly alır.",
   },
   {
@@ -205,6 +205,103 @@ const PATTERNS: Pattern[] = [
     find: /(?<=^|[.!?]\s*)where\s+I\s+am\s*(?=\?|$)/i, fix: () => "where am I", topicId: "question_words", noteTr: "Soruda am özneden önce gelir.",
   },
   { find: /\bhow\s+(?:much|many)\s+(heavy|far|big|long)\b(?=\s*(?:[?.!,]|$)|\s+(?:is|are|it|they|the)\b)/i, fix: (m) => `how ${lower(m[1])}`, topicId: "question_words", noteTr: "Sıfat doğrudan how ile sorulur." },
+  {
+    find: /(?<=^|[.!?]\s*)(where)\s+you\s+(?:are|come)\s+from\b(?=\s*\?|\s*$)/i, fix: () => "where are you from", topicId: "question_words", noteTr: "Soruda are özneden önce gelir.",
+  },
+  {
+    find: re(`${START}(what|where|why)\\s+(you|they|we)\\s+are\\s+(${ING})\\b(?=[^.!?]*\\?|\\s*$)`),
+    fix: (m) => `${lower(m[1])} are ${lower(m[2])} ${lower(m[3])}`, topicId: "question_words", noteTr: "Soruda are özneden önce gelir.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*|\b(?:because|but|and)\s+)(we|they|you)\s+(going|coming|looking|trying|waiting|leaving|hiding|working|lying)\b/i,
+    fix: (m) => `${lower(m[1])} are ${lower(m[2])}`, topicId: "present_continuous", noteTr: "Şu an yapılan işte -ing öncesinde are gerekir.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*|\b(?:because|but|and)\s+)(they|we|you)\s+is\b/i, fix: (m) => `${lower(m[1])} are`, topicId: "to_be", noteTr: "We, you ve they ile are kullanılır.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*|\b(?:because|but|and)\s+)(he|she|it)\s+((?:very|too|so|not)\s+)?(bad|good|heavy|afraid|scared|cold|small|big|alive|dangerous|sad|hungry)\b/i,
+    fix: (m) => `${lower(m[1])} is ${lower(m[2])}${lower(m[3])}`, topicId: "to_be", noteTr: "Sıfattan önce is gerekir.",
+  },
+  {
+    find: re(`${START}is\\s+(very\\s+|too\\s+|so\\s+)?(heavy|cold|dangerous|expensive|cheap|bad|good)\\s*(?=[.!]|$)`),
+    fix: (m) => `it is ${lower(m[1])}${lower(m[2])}`, topicId: "to_be", noteTr: "Cümle öznesiz başlamaz: it is.",
+  },
+  {
+    find: /\bis\s+(he|she|it)\s+live\b(?=\s*(?:\?|$))/i, fix: (m) => `is ${lower(m[1])} alive`, topicId: null, noteTr: "\"Yaşıyor\" anlamında sıfat alive olur.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*)is\s+(he|she|it)\s+(bad|good|dangerous|strange|rich)\s+(man|woman|person|boy)\b/i,
+    fix: (m) => `is ${lower(m[1])} a ${lower(m[2])} ${lower(m[3])}`, topicId: null, noteTr: "Tek bir kişiden önce a gelir.",
+  },
+  {
+    find: re(`${START}who\\s+did\\s+put\\b`), fix: () => "who put", topicId: "question_words", noteTr: "Who özneyse did kullanılmaz.",
+  },
+  {
+    find: re(`${START}what\\s+is\\s+happened\\b`), fix: () => "what happened", topicId: "question_words", noteTr: "Olmuş bitmiş olay what happened ile sorulur.",
+  },
+  {
+    find: re(`${START}(where|how|when)\\s+(we|I)\\s+(go|start|sleep|begin|help)\\b(?=[^.!?]*\\?|\\s*$)`),
+    fix: (m) => `${lower(m[1])} do ${lower(m[2]) === "i" ? "I" : "we"} ${lower(m[3])}`, topicId: "question_words", noteTr: "Soruda özneden önce do gelir.",
+  },
+  {
+    find: re(`${START}what\\s+means?\\s+(this|that|it)\\b`), fix: (m) => `what does ${lower(m[1])} mean`, topicId: "question_words", noteTr: "Anlam, what does it mean diye sorulur.",
+  },
+  {
+    find: re(`${START}how\\s+much\\s+costs?\\s+(it|this|that|(?:the|a)\\s+(?:soup|room|bed))\\b`), fix: (m) => `how much does ${lower(m[1])} cost`, topicId: "question_words", noteTr: "Fiyat, how much does it cost diye sorulur.",
+  },
+  {
+    find: re(`${START}do\\s+(you|we)\\s+can\\b`), fix: (m) => `can ${lower(m[1])}`, topicId: "question_words", noteTr: "Can varken do kullanılmaz.",
+  },
+  {
+    find: /\b(want|need|have)\s+to\s+(working|going|helping|leaving|buying|eating|sleeping|talking|knowing)\b/i,
+    fix: (m) => `${lower(m[1])} to ${({ leaving: "leave" } as Record<string, string>)[lower(m[2])] ?? lower(m[2]).replace(/ing$/, "")}`, topicId: null, noteTr: "To'dan sonra fiil yalın kalır.",
+  },
+  {
+    find: /\b(I|we|he|she|you|they)\s+will\s+(going|coming|helping|working|taking|giving|carrying|leaving|paying)\b/i,
+    fix: (m) => `${m[1]} will ${({ coming: "come", taking: "take", giving: "give", leaving: "leave" } as Record<string, string>)[lower(m[2])] ?? lower(m[2]).replace(/ing$/, "")}`,
+    topicId: null, noteTr: "Will'den sonra fiil yalın kalır.",
+  },
+  {
+    find: /\b(I|you|we|they)\s+(wants|needs|knows|sells|likes|goes|comes)\b/, fix: (m) => `${m[1]} ${plainVerb(lower(m[2]))}`, topicId: "present_simple", noteTr: "Fiil yalnızca he, she ve it ile -s alır.",
+  },
+  {
+    find: /\b(don['’]?t|doesn['’]?t|does\s+not|do\s+not)\s+(sells|wants|needs|knows|likes|goes|comes|talks|speaks|sings|works|lives)\b/i,
+    fix: (m) => `${SHORT[lower(m[1])] ?? lower(m[1])} ${plainVerb(lower(m[2]))}`, topicId: "present_simple", noteTr: "Olumsuzda fiil yalın kalır.",
+  },
+  {
+    find: /\b(want|need)\s+(pray|help(?=\s+(?:you|him|her|them)\b)|work(?=\s+(?:for|here)\b)|leave|talk(?=\s+(?:to|with|about)\b)|ask|find|sleep(?=\s+here\b))\b/i,
+    fix: (m) => `${lower(m[1])} to ${lower(m[2])}`, topicId: null, noteTr: "Want ve need'den sonraki fiilden önce to gelir.",
+  },
+  {
+    find: /\bI\s+want\s+that\s+you\s+([a-z]+)\b/i, fix: (m) => `I want you to ${lower(m[1])}`, topicId: null, noteTr: "Birinden bir şey istemek: want you to.",
+  },
+  {
+    find: /\bI\s+have\s+(\d\d)\s+years?\b(?=\s*(?:[.,!]|$))/i, fix: (m) => `I'm ${m[1]} years old`, topicId: "to_be", noteTr: "Yaş, have ile değil am ile söylenir.",
+  },
+  { find: /\b(from|in)\s+the\s+turkey\b/i, fix: (m) => `${lower(m[1])} Turkey`, topicId: null, noteTr: "Ülke adından önce the gelmez." },
+  {
+    find: /\b(I['’]?m|I\s+am|he\s+is|you\s+are)\s+not\s+(thief|spy|liar|soldier|child|merchant|guard|beggar)\b/i, fix: (m) => `${m[1]} not a ${lower(m[2])}`, topicId: null, noteTr: "Meslek ve kişi adından önce a gelir.",
+  },
+  { find: /\b(this)\s+(sacks|coins|people|children|guards)\b/i, fix: (m) => `these ${lower(m[2])}`, topicId: null, noteTr: "Birden fazla şey için these kullanılır." },
+  { find: /\b(one)\s+(coins|sacks)\b/i, fix: (m) => `one ${lower(m[2]).replace(/s$/, "")}`, topicId: null, noteTr: "Tek şeyin sonuna -s gelmez." },
+  { find: /\bmany\s+(sack|coin|question|child|problem)\b(?!\s+[a-z]+s\b|['’])/i, fix: (m) => `many ${lower(m[1]) === "child" ? "children" : `${lower(m[1])}s`}`, topicId: null, noteTr: "Many'den sonra çoğul isim gelir." },
+  {
+    find: /\b(two|three|four|five|six)\s+(heavy|big|small|old|silver|full)\s+(sack|coin)\b(?!['’])/i, fix: (m) => `${m[1]} ${lower(m[2])} ${lower(m[3])}s`, topicId: null, noteTr: "Birden fazlaysa sonuna -s gelir.",
+  },
+  {
+    find: /(?<!(?:\bam\s|['’]?m\s)(?=search\s|look\s))\b(search|searching|look|looking)\s+(a\s+)?(job|work)\b/i,
+    fix: (m) => `look${/ing$/i.test(m[1]!) ? "ing" : ""} for ${lower(m[3]) === "job" ? "a job" : "work"}`, topicId: null, noteTr: "Aramak look for ile söylenir.",
+  },
+  { find: /\blisten\s+(music|me|him|her|them)\b/i, fix: (m) => `listen to ${lower(m[1])}`, topicId: null, noteTr: "Listen'dan sonra to gelir." },
+  { find: /\bthanks\s+you\b/i, fix: () => "thank you", topicId: null, noteTr: "Thank you ya da thanks denir." },
+  { find: /\bI['’]am\b/i, fix: () => "I'm", topicId: null, noteTr: "Kısaltması I'm, uzunu I am." },
+  {
+    find: /(?<!\b(?:did|do)\s)\bI\s+(go|see|hear|come|find|eat|sleep|take|give)\b([^.!?,]*)\byesterday\b/i,
+    fix: (m) => `I ${({ go: "went", see: "saw", hear: "heard", come: "came", find: "found", eat: "ate", sleep: "slept", take: "took", give: "gave" } as Record<string, string>)[lower(m[1])]}${m[2]}yesterday`,
+    topicId: "past_simple", noteTr: "Yesterday geçmişi anlatır, fiil de geçmiş olur.",
+  },
+  { find: /\bI(?:['’]?m|\s+am)\s+boring\b/i, fix: () => "I'm bored", topicId: null, noteTr: "Sıkılmış: bored. Sıkıcı: boring." },
   { find: /\bhow\s+many\s+money\b/i, fix: () => "how much money", topicId: "question_words", noteTr: "Money sayılmaz, how much ile sorulur." },
   {
     find: re(`${NO_HELPER}\\bI\\s+not?\\s+(want|understand|know|like|have|need|remember|see|think)\\b`),

@@ -1,8 +1,8 @@
 import {
-  emptyLog, forgetWord, noteLookUp, noteRecall, parseLog, parseWordbook, wordToRecall,
+  emptyLog, forgetWord, noteLookUp, notePassed, noteRecall, parseLog, parseWordbook, putBack, wordToRecall,
 } from "@rpg/engine";
-import type { Piece, Wordbook, WordLog } from "@rpg/engine";
-import { useCallback, useRef, useState } from "react";
+import type { Piece, Wordbook, WordLog, WordNote } from "@rpg/engine";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { readNote, writeNote } from "./platform/storage";
 
 const BOOK = "wordbook.v1";
@@ -29,9 +29,9 @@ export function useWordbook(campaignId: string, scene: number) {
   const [saved, setLog, latestLog] = useNote<WordLog>(LOG, parseLog);
   const own = (log: WordLog) => (log.campaignId === campaignId ? log : emptyLog(campaignId));
   const log = own(saved);
-  const looked = useRef<ReadonlySet<string>>(new Set());
   // The same set as long as it holds the same words, so that the text is not drawn again.
-  if (looked.current.size !== book.length || book.some((w) => !looked.current.has(w.key))) looked.current = new Set(book.map((w) => w.key));
+  const keys = book.map((w) => w.key).sort().join("\n");
+  const looked = useMemo<ReadonlySet<string>>(() => new Set(keys.split("\n")), [keys]);
 
   /** Returns how often the word was looked up. */
   const lookUp = useCallback((word: Required<Piece>, sentence: string): number => {
@@ -42,10 +42,11 @@ export function useWordbook(campaignId: string, scene: number) {
   }, [campaignId, scene, latest, latestLog, setBook, setLog]);
   /** The word was brought back after this scene. null: the player went on without an answer. */
   const recall = (key: string, remembered: boolean | null) => {
-    if (remembered !== null) setBook(noteRecall(latest.current, key, remembered));
+    setBook(remembered === null ? notePassed(latest.current, key) : noteRecall(latest.current, key, remembered));
     const before = own(latestLog.current);
     setLog({ ...before, asked: { ...before.asked, [key]: scene } });
   };
   const forget = (key: string) => setBook(forgetWord(latest.current, key));
-  return { book, log, looked: looked.current, lookUp, recall, forget, toRecall: () => wordToRecall(book, log, scene) };
+  const restore = (word: WordNote) => setBook(putBack(latest.current, word));
+  return { book, log, looked, lookUp, recall, forget, restore, toRecall: () => wordToRecall(book, log, scene) };
 }

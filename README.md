@@ -65,7 +65,7 @@ Yerelde denemek için `.dev.vars.example` dosyasını `.dev.vars` olarak kopyala
 
 ## Kayıtlar
 
-Hikâye, kelime defteri ve cevaplar yalnızca telefonda durur. Android yedeklemesi açıktır (`allowBackup`), bu yüzden telefon değişince kayıt Google yedeğinden geri gelir. Sunucu bağlantısı şifreli durur ve yeni telefonda yeniden kurulur.
+Hikâye, kelime defteri ve cevaplar telefonda durur. İki istisna var. Ayarlardan bir yapay zekâ sunucusu bağlarsan yazdığın cevaplar okunmak için kendi Worker'ına ve oradan modele gider. Android yedeklemesi de açıktır (`allowBackup`), bu yüzden kayıt Google yedeğine girer ve telefon değişince oradan geri gelir. Sunucu bağlantısı şifreli durur ve yeni telefonda yeniden kurulur.
 
 ## Denetimler
 

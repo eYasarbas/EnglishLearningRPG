@@ -28,10 +28,12 @@ export function HomeScreen({ world, onPlay, onSettings }: {
   // The cover shows where the player left the story, with whoever spoke last there.
   const lastTurn = saved?.turns.findLast((t) => t.beats !== null);
   const speaker = saved?.turns.filter((t) => t.cardId === lastTurn?.cardId).flatMap((t) => t.beats ?? []).findLast((b) => b.kind === "line");
-  const moved = lastTurn?.from && lastTurn.from.locationId !== saved?.state.locationId;
-  const cover = saved ? { locationId: saved.state.locationId, characterId: moved ? null : speaker?.characterId ?? null, mood: speaker?.expression ?? "neutral" } : world.cover;
-  const lastCard = world.cards.find((c) => c.id === saved?.turns.at(-1)?.cardId);
   const finished = saved && !saved.state.scene && !pickNextCard(saved.state, world.cards);
+  // An answer may have led somewhere the player has not read about yet.
+  const from = saved && !finished ? (saved.turns.at(-1)?.beats === null ? saved.turns.at(-1)! : lastTurn?.playerText ? lastTurn : undefined)?.from : undefined;
+  const moved = !from && lastTurn?.from && lastTurn.from.locationId !== saved?.state.locationId;
+  const cover = saved ? { locationId: from?.locationId ?? saved.state.locationId, characterId: moved ? null : speaker?.characterId ?? null, mood: speaker?.expression ?? "neutral" } : world.cover;
+  const lastCard = world.cards.find((c) => c.id === saved?.turns.at(-1)?.cardId);
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 20, gap: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }}>
       <Text style={styles.heading}>Hikâyeler</Text>

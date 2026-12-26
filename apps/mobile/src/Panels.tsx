@@ -95,15 +95,17 @@ export function Past({ game, word, onCloseWord, onClose, ...text }: Reading & {
 const TABS = ["words", "fixes"] as const;
 
 /** The words the player looked up, the hardest first, and what was corrected in this story. */
-export function Notebook({ book, turns, world, onForget, onClose }: {
+export function Notebook({ book, turns, world, onForget, onRestore, onClose }: {
   book: Wordbook;
   turns: readonly Turn[];
   world: World;
   onForget: (key: string) => void;
+  onRestore: (word: WordNote) => void;
   onClose: () => void;
 }) {
   const size = useTextSize();
   const [tab, setTab] = useState<(typeof TABS)[number]>("words");
+  const [removed, setRemoved] = useState<WordNote | null>(null);
   const small = [styles.small, { fontSize: size - 4, lineHeight: Math.round((size - 4) * 1.4) }];
   const hardest = [...book].reverse().sort((a, b) => b.looked - a.looked);
   const groups = [
@@ -125,6 +127,12 @@ export function Notebook({ book, turns, world, onForget, onClose }: {
               {book.length === 0 ? "Hikâyede bir kelimeye dokununca buraya yazılır."
                 : `${book.length} kelimeye baktın, ${book.filter(isLearned).length} tanesini öğrendin.`}
             </Text>
+            {removed && (
+              <View style={styles.entry}>
+                <Text style={[styles.fill, small]}>{removed.key} silindi.</Text>
+                <Button label="Geri al" kind="quiet" onPress={() => { onRestore(removed); setRemoved(null); }} />
+              </View>
+            )}
             {groups.map(({ title, words }) => (
               <View key={title} style={styles.group}>
                 <Text style={[styles.blockTitle, { fontSize: size - 2 }]} accessibilityRole="header">{title}</Text>
@@ -135,7 +143,7 @@ export function Notebook({ book, turns, world, onForget, onClose }: {
                       <Text style={[styles.sentence, { fontSize: size - 3 }]}>{w.sentence}</Text>
                       <Text style={small}>{w.looked} kez baktın</Text>
                     </View>
-                    <Pressable style={styles.remove} accessibilityRole="button" accessibilityLabel={`${w.key} kelimesini sil`} onPress={() => onForget(w.key)}>
+                    <Pressable style={styles.remove} accessibilityRole="button" accessibilityLabel={`${w.key} kelimesini sil`} onPress={() => { onForget(w.key); setRemoved(w); }}>
                       <Text style={styles.removeMark}>×</Text>
                     </Pressable>
                   </View>

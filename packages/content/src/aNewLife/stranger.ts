@@ -94,9 +94,9 @@ export const theStranger: ConversationCard = {
     },
     {
       id: "home", hint: "The player wants to go home, to a city, a doctor or to their family.",
-      pattern: /\b(go|get|way|back|take me) (back )?home\b|\bmy (home|family|house|friend|phone|brother|sister|wife|husband)\b|\blooking for a (home|house)\b|\b(hospital|doctor|city|town)\b/, unless: /\bmoney\b/,
+      pattern: /\b(go|get|way|back|take me) (back )?home\b|\bmy (home|family|house|friend|phone|brother|sister|wife|husband)\b|\blooking for a (home|house)\b|\bway to\b|\b(hospital|doctor|city|town|rouen)\b/, unless: /\bmoney\b|\bi am (a |an )?doctor\b/,
       replies: [reply("The merchant does not know the player's home. He knows only the way to the market.", [beats([
-        merchant("neutral", "I don't know where that is. I know where the market is."),
+        merchant("neutral", "I can't help you there. I only know the way to the market."),
       ], LOST_HINTS)], { question: "Are you coming?" })],
     },
     {
@@ -199,7 +199,7 @@ export const theStranger: ConversationCard = {
     },
     {
       id: "introduces", hint: "The player says hello, thanks him, or tells their name or where they come from.",
-      pattern: /^(hello|hi|hey|good (morning|day|evening))\b|\bmy name\b|\bi am (from|turkish|not (from|english)|a|an|\w+ from|teacher|student|doctor|engineer|worker|soldier|fine|good|well|strong)\b|\bi (come|came) from\b|\bnice to meet\b|\bhow are you\b/,
+      pattern: /^(hello|hi|hey|good (morning|day|evening))\b|\bmy name\b|\bi am (from|turkish|not (from|english|lost)|a|an|\w+ from|teacher|student|doctor|engineer|worker|soldier|fine|good|well|strong)\b|\bi (come|came) from\b|\bnice to meet\b|\bhow are you\b/,
       replies: [reply("The merchant nods and tells the player not to say much about themselves here.", [beats([
         merchant("suspicious", "Good morning. Don't tell people here too much about yourself."),
       ], COME_HINTS)], { question: "Now, the work. Yes or no?" })],

@@ -125,7 +125,7 @@ export const Stage = memo(function Stage({ locationId, characterId, mood, low }:
   return (
     <View
       style={styles.stage} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden pointerEvents="none"
-      onLayout={({ nativeEvent: { layout: { width, height } } }) => setSize({ width, height })}
+      onLayout={({ nativeEvent: { layout: { width, height } } }) => setSize((old) => (old.width === width && old.height === height ? old : { width, height }))}
     >
       {places.map((id) => <Place key={id} id={id} still={still} onShown={forget} />)}
       {characterId && <Figure key={characterId} id={characterId} mood={mood} low={low} still={still} {...size} />}

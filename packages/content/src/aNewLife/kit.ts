@@ -18,11 +18,11 @@ const CALMS = "(?: (?:be )?(?:afraid|worry|scared|cry|shout|wait)\\b)";
 /** Words of one clause that say no to nothing. */
 const CLAUSE = `(?:(?!\\b(?:not|never)\\b(?!${CALMS})|\\bno\\b(?! (?:problem|time|worries)\\b))[^.!?,;])*`;
 /** Another person does it, or it is a question about it. */
-const OTHERS = "(?!(?:he|she|they|rolf|the merchant|the guards?|people|(?:do|did|are) you|what|where|who|why|how|is|does)\\b)";
+const OTHERS = "(?!(?:if|should|shall|he|she|they|rolf|the merchant|the guards?|people|(?:do|did|are) you|what|where|who|why|how|is|does)\\b)";
 const STARTS = `(?:(?:^|[.!?,;] ?|\\b(?:but|so|then) )(?:(?:no|yes|ok|well|then) )*${OTHERS}|(?<=not worry )|(?<=not be (?:afraid|scared) ))`;
 /** The player clearly decides to do it. "Not the church" and "Is the church safe?" are no decision. */
 export const decides = (doing: string) => new RegExp(`${STARTS}${CLAUSE}\\b(?:${doing})\\b`);
-const GO = "go|going|run|running|come(?! from)|take|taking|bring|bringing|hide|hiding|escape|leave|walk|get|try|sleep|stay|follow|choose|visit|ask|find|need|want|prefer";
+const GO = "go|going|run|running|come(?! from)|take|taking|bring|bringing|hide(?! from)|hiding(?! from)|escape|leave|walk|get|try|sleep|stay|follow|choose|visit|ask|(?:want|need|prefer) (?:the|a)";
 /** The player clearly goes to a place, or answers with its name only. */
 export const goesTo = (place: string) => new RegExp(
   `${decides(`(?:${GO})\\b${CLAUSE}\\b(?:${place})`).source}|` +

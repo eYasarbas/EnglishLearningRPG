@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyLog, forgetWord, noteLookUp, noteRecall, parseLog, parseWordbook, wordToRecall } from "@rpg/engine";
+import { emptyLog, forgetWord, noteLookUp, notePassed, noteRecall, parseLog, parseWordbook, putBack, wordToRecall } from "@rpg/engine";
 import type { Wordbook } from "@rpg/engine";
 
 const look = (book: Wordbook, key: string) => noteLookUp(book, { key, meaning: `${key} (tr)`, sentence: `A ${key}.` });
@@ -24,9 +24,9 @@ describe("the words the player looked up", () => {
   });
   it("wait for two scenes after they were looked up", () => {
     const log = { ...emptyLog("g"), lookedAt: { bucket: 2, bell: 1, mud: 2 } };
-    expect(wordToRecall(book, log, 2)).toBeNull();
-    expect(wordToRecall(book, log, 3)?.key).toBe("bell");
-    expect(wordToRecall(book, log, 4)?.key).toBe("bucket");
+    expect(wordToRecall(book, log, 3)).toBeNull();
+    expect(wordToRecall(book, log, 4)?.key).toBe("bell");
+    expect(wordToRecall(book, log, 5)?.key).toBe("bucket");
   });
   it("keep their log over a restart", () => {
     const log = { ...emptyLog("g"), asked: { bucket: 3 } };
@@ -37,6 +37,12 @@ describe("the words the player looked up", () => {
     const learned = noteRecall(noteRecall(book, "bucket", true), "bucket", true);
     expect(next(noteRecall(learned, "bucket", false))).toBe("bucket");
     expect(next(look(learned, "bucket"))).toBe("bucket");
+  });
+  it("make room for others when the player goes on without an answer", () => expect(next(notePassed(book, "bucket"))).toBe("bell"));
+  it("can be put back after they were removed", () => {
+    const back = putBack(forgetWord(book, "bucket"), book[1]!);
+    expect(back).toHaveLength(3);
+    expect(putBack(back, book[1]!)).toEqual(back);
   });
   it("survive a damaged note", () => {
     expect(parseWordbook(JSON.stringify(book))).toEqual(book);

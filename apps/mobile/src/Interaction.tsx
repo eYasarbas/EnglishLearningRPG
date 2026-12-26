@@ -1,5 +1,5 @@
 import type { DocumentCard, GameSession, Place } from "@rpg/engine";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import type { TextInputInstance } from "react-native";
 import { Words } from "./StoryText";
@@ -8,24 +8,27 @@ import { color, TOUCH } from "./theme";
 import { Button, useSettled, useTextSize } from "./ui";
 
 /** Remount it for every turn. The keyboard then has nothing left of the last answer. */
-export function Answer({ game, hints, draft, compact, first, onDraft, onSay }: {
+export function Answer({ game, hints, draft, replaced, compact, first, onDraft, onSay }: {
   game: GameSession;
   hints: string[];
   draft: string;
+  /** The player's own words that a hint or "×" took away. */
+  replaced: string | null;
   /** Height is precious: the keyboard is open, the screen is short or the letters are large. */
   compact: boolean;
   /** The scene has just begun, so its rules are said in words. */
   first: boolean;
-  onDraft: (text: string) => void;
+  /** "replaced" is given only when it changes. */
+  onDraft: (text: string, replaced?: string | null) => void;
   onSay: (text: string) => void;
 }) {
   const size = useTextSize();
   const { width } = useWindowDimensions();
   const input = useRef<TextInputInstance>(null);
   const settled = useSettled(true);
-  /** The player's own words that a hint has replaced. */
-  const [replaced, setReplaced] = useState<string | null>(null);
   const text = draft.trim();
+  /** Worth keeping: it is more than a hint nobody has continued. */
+  const own = text && !hints.some((s) => opening(s).trim() === text) ? draft : null;
   const chip = (label: string, hint: string, onPress: () => void) => (
     <Pressable
       key={label} style={[styles.starter, compact && { maxWidth: width * 0.8 }]} accessibilityRole="button" accessibilityHint={hint}
@@ -35,10 +38,9 @@ export function Answer({ game, hints, draft, compact, first, onDraft, onSay }: {
     </Pressable>
   );
   const starters = [
-    ...(replaced ? [chip("↶ Yazdığım", "Kendi yazdığını geri getirir", () => { onDraft(replaced); setReplaced(null); })] : []),
+    ...(replaced ? [chip("↶ Yazdığım", "Kendi yazdığını geri getirir", () => onDraft(replaced, own))] : []),
     ...hints.map((starter) => chip(starter, "Cevabını bununla başlatır", () => {
-      if (text && !hints.some((s) => opening(s).trim() === text)) setReplaced(draft);
-      onDraft(opening(starter));
+      onDraft(opening(starter), own ?? replaced);
       input.current?.focus();
     })),
   ];
@@ -65,13 +67,13 @@ export function Answer({ game, hints, draft, compact, first, onDraft, onSay }: {
       <View style={styles.inputRow}>
         <View style={styles.inputBox}>
           <TextInput
-            ref={input} value={draft} onChangeText={onDraft} multiline maxLength={300} style={[styles.input, { fontSize: size - 1 }]}
+            ref={input} value={draft} onChangeText={(value) => onDraft(value)} multiline maxLength={300} style={[styles.input, { fontSize: size - 1 }]}
             placeholder="İngilizce cevap ver" placeholderTextColor={color.muted} accessibilityLabel="Cevabın"
             autoCorrect={false} spellCheck={false} returnKeyType="send" submitBehavior="submit"
             onSubmitEditing={() => text && onSay(text)}
           />
           {text !== "" && (
-            <Pressable style={styles.clear} accessibilityRole="button" accessibilityLabel="Yazdığını sil" onPress={() => onDraft("")}>
+            <Pressable style={styles.clear} accessibilityRole="button" accessibilityLabel="Yazdığını sil" onPress={() => onDraft("", own ?? replaced)}>
               <Text style={styles.clearMark}>×</Text>
             </Pressable>
           )}
@@ -84,7 +86,8 @@ export function Answer({ game, hints, draft, compact, first, onDraft, onSay }: {
 
 /** Where the player can go now. */
 export function Places({ places, onGo }: { places: Place[]; onGo: (placeId: string) => void }) {
-  const size = useTextSize();
+  // Four places must fit beside the picture, also with the largest letters.
+  const size = Math.min(useTextSize(), 20);
   return <View style={styles.places}>{places.map((place) => (
     <Pressable
       key={place.id} accessibilityRole="button" onPress={() => onGo(place.id)}

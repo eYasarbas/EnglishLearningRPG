@@ -68,6 +68,25 @@ const Lit = ({ id, body, head }: { id: string; body: string; head: string }) => 
   <><Path d={body} fill={`url(#${id})`} /><Path d={head} fill={`url(#${id})`} /></>
 );
 
+/** Both arms, bent, with the hands in front of the body. "x" is the shoulder and "y" the height of the hands. */
+function Arms({ x, y, sleeve, fold, skin, shade }: { x: number; y: number; sleeve: string; fold: string; skin: string; shade: string }) {
+  return (
+    <G strokeLinejoin="round" strokeLinecap="round">
+      {[1, -1].map((side) => (
+        <G key={side} transform={`scale(${side} 1)`}>
+          <Path d={`M${x - 30} ${y - 70} Q${x - 38} ${y - 30} ${x - 34} ${y - 8}`} stroke={fold} strokeWidth={3} fill="none" />
+          <Path d={`M${x} ${y - 26} Q${x + 4} ${y + 34} ${x - 26} ${y + 32} L24 ${y + 20} L20 ${y - 12} L${x - 34} ${y - 6}Z`} fill={sleeve} />
+          <Path d={`M${x - 26} ${y + 32} L24 ${y + 20} M20 ${y - 12} L${x - 34} ${y - 6}`} stroke={fold} strokeWidth={3} fill="none" />
+          <Path d={`M26 ${y - 13} L19 ${y - 14} L23 ${y + 21} L30 ${y + 22}Z`} fill={fold} />
+          <Path d={`M22 ${y - 9} Q6 ${y - 16} -8 ${y - 4} Q-14 ${y + 6} -6 ${y + 14} Q8 ${y + 20} 23 ${y + 15}Z`} fill={side > 0 ? skin : shade} />
+        </G>
+      ))}
+      <G transform="scale(-1 1)"><Path d={`M22 ${y - 9} Q6 ${y - 16} -8 ${y - 4} Q-14 ${y + 6} -6 ${y + 14} Q8 ${y + 20} 23 ${y + 15}Z`} fill={skin} /></G>
+      {[-2, 4, 10].map((d) => <Path key={d} d={`M8 ${y + d} Q-2 ${y + d - 2} -10 ${y + d + 1}`} stroke={shade} strokeWidth={2} fill="none" />)}
+    </G>
+  );
+}
+
 const LOOKS: Record<string, Look> = {
   merchant_01: { skin: "#CFA27C", shade: "#A97B58", brow: "#8D877D", iris: "#5E6B5C", lips: "#7C4A3B", weight: 6 },
   colette_01: { skin: "#E2B797", shade: "#BE8F70", brow: "#6B3F27", iris: "#4F7A78", lips: "#A8503F", eyes: 1.1, weight: 3 },
@@ -93,6 +112,7 @@ function Merchant(props: Props) {
       <Path d="M-70 82 Q-40 98 0 88 Q40 98 70 82 M-52 68 l6 18 M-30 60 l5 24 M30 60 l-5 24 M52 68 l-6 18" stroke="#5E5141" strokeWidth={2.4} fill="none" />
       <Path d="M0 132 V520" stroke="#432B19" strokeWidth={5} />
       {[170, 220, 270].map((y) => <Circle key={y} cx={12} cy={y} r={4.6} fill="#C99A4B" />)}
+      <Arms x={118} y={172} sleeve="#75492B" fold="#432B19" skin={look.skin} shade={look.shade} />
       <Path d="M-45 -40 Q-50 10 -38 40 L38 40 Q50 10 45 -40Z" fill="#827C73" />
       <Path d={HEAD} fill={look.skin} />
       <Path d="M-40 -14 Q-46 34 -30 58 Q-14 86 0 88 Q14 86 30 58 Q46 34 40 -14 Q36 12 24 16 Q14 10 0 14 Q-14 10 -24 16 Q-36 12 -40 -14Z" fill="#A8A299" />
@@ -118,6 +138,7 @@ function Colette(props: Props) {
         <Path d="M-104 520 Q-108 128 -56 92 L-20 74 H20 L56 92 Q108 128 104 520Z" fill="#4E6A7C" />
         <Path d="M-40 84 Q0 128 40 84 L34 76 H-34Z" fill="#EDE4D2" />
         <Path d="M-46 150 Q0 172 46 150 L62 520 H-62Z" fill="#DDD2BD" /><Path d="M-20 164 L-28 520 M20 164 L28 520" stroke="#B9AC93" strokeWidth={3} />
+        <Arms x={98} y={186} sleeve="#577587" fold="#364E5D" skin={look.skin} shade={look.shade} />
         <Path d="M-17 50 H17 L22 84 Q0 100 -22 84Z" fill={look.shade} />
       </G>
       <Path d="M-46 -20 Q-56 40 -44 66 Q-30 50 -34 0Z M46 -20 Q56 40 44 66 Q30 50 34 0Z" fill="#8A4F2E" />
@@ -144,8 +165,9 @@ function Martin(props: Props) {
         <Path d="M-112 520 Q-114 122 -58 84 L-22 64 H22 L58 84 Q114 122 112 520Z" fill="#26242C" />
         <Path d="M-58 84 Q0 150 58 84 L40 70 Q0 112 -40 70Z" fill="#35323D" />
         <Path d="M-20 70 Q0 86 20 70 V84 Q0 100 -20 84Z" fill="#E9E3D5" />
-        <Path d="M-26 96 Q-14 170 0 186 Q14 170 26 96" stroke="#A88A50" strokeWidth={2.4} fill="none" />
-        <Path d="M0 184 V226 M-12 198 H12" stroke="#C9A25E" strokeWidth={6} />
+        <Path d="M-26 96 Q-14 138 0 152 Q14 138 26 96" stroke="#A88A50" strokeWidth={2.4} fill="none" />
+        <Path d="M0 150 V184 M-10 161 H10" stroke="#C9A25E" strokeWidth={6} />
+        <Arms x={104} y={200} sleeve="#2F2C37" fold="#15131B" skin={look.skin} shade={look.shade} />
         <Path d="M-18 50 H18 L22 78 Q0 92 -22 78Z" fill={look.shade} />
       </G>
       <G transform="scale(0.9 1.04)"><Path d={HEAD} fill={look.skin} /></G>
@@ -169,6 +191,7 @@ function Jeanne(props: Props) {
         <Path d="M-124 520 Q-128 132 -66 94 L-22 74 H22 L66 94 Q128 132 124 520Z" fill="#8C3B2E" />
         <Path d="M-56 92 Q-40 140 0 142 Q40 140 56 92 L30 76 Q0 98 -30 76Z" fill="#EFE3CB" />
         <Path d="M-52 160 Q0 186 52 160 L70 520 H-70Z" fill="#C9B48E" /><Path d="M-52 160 Q0 186 52 160" stroke="#5E2A20" strokeWidth={5} fill="none" />
+        <Arms x={116} y={188} sleeve="#9A4333" fold="#5E2A20" skin={look.skin} shade={look.shade} />
         <Path d="M-20 50 H20 L26 86 Q0 102 -26 86Z" fill={look.shade} />
       </G>
       <Path d="M-48 -16 Q-66 40 -48 62 Q-30 60 -36 8Z M48 -16 Q66 40 48 62 Q30 60 36 8Z" fill="#3A2219" />
@@ -192,7 +215,10 @@ function Perrin(props: Props) {
       <G transform="translate(0 -26)">
         <Path d="M-84 520 Q-90 118 -48 86 L-16 70 H16 L48 86 Q90 118 84 520Z" fill="#77705C" />
         <Path d="M-30 80 L0 116 L30 80 L20 72 H-20Z" fill="#CFC3A6" /><Path d="M-6 96 l12 12 M6 96 l-12 12" stroke="#5E5846" strokeWidth={3} />
-        <Path d="M-62 210 l26 -6 l4 30 l-26 5z" fill="#8F6A48" /><Path d="M-62 210 l26 -6 l4 30 l-26 5z" stroke="#4B3A2A" strokeWidth={2} strokeDasharray="4 4" fill="none" />
+        <Path d="M-62 230 l26 -6 l4 30 l-26 5z" fill="#8F6A48" /><Path d="M-62 230 l26 -6 l4 30 l-26 5z" stroke="#4B3A2A" strokeWidth={2} strokeDasharray="4 4" fill="none" />
+        <Arms x={80} y={166} sleeve="#857E68" fold="#565040" skin={look.skin} shade={look.shade} />
+        {/* His half of the bird. */}
+        <Path d="M-4 154 Q10 130 34 136 Q26 142 24 154 Q12 162 -4 154Z" fill="#B98A54" /><Path d="M4 150 Q14 140 24 142" stroke="#7C5732" strokeWidth={2.4} fill="none" />
         <Path d="M-14 50 H14 L18 78 Q0 90 -18 78Z" fill={look.shade} />
       </G>
       <Path d="M-38 -10 q-12 4 -6 18 q4 8 10 6z M38 -10 q12 4 6 18 q-4 8 -10 6z" fill="#D9A988" />

@@ -60,7 +60,9 @@ describe("a whole game without a model", () => {
     await game.say("Why does grain need water?");
 
     game = await reopen();
+    const { locationId, day, slot, money } = game.state;
     await game.continueStory();
+    expect(game.turns.at(-1)!.from, "an opening that is not told yet does not show where it leads").toEqual({ locationId, day, slot, money });
     await game.say("I'm sorry, I can't help you.");
     expect(game.card?.id, "a sad end is asked about twice").toBe("ch1.the_last_sack");
     await game.say("No, I'll take you to the guards.");
@@ -72,7 +74,7 @@ describe("a whole game without a model", () => {
 
     game = await reopen();
     expect(game.chapterOver).toBe(true);
-    expect(game.turns.at(-1)!.from, "the picture changes with the text").toEqual({ locationId: "warehouse_guarded", money: 11 });
+    expect(game.turns.at(-1)!.from, "the picture changes with the text").toMatchObject({ locationId: "warehouse_guarded", money: 11 });
     expect(game.state.flags).toMatchObject({ hired: true, knows_back_door: true, found_the_line: true, confronted: true });
     expect(world.ending.variants.find((v) => allHold(v.when, game.state))?.id).toBe("guards_yes");
     // Ten, and one paid before the work.

@@ -32,7 +32,7 @@ export interface Turn {
   /** Who else speaks in it, besides the cast of the scene. */
   cast?: string[];
   /** Where and with how much money the player was before this answer. The screen shows it until the text is read. */
-  from?: { locationId: string; money: number };
+  from?: { locationId: string; money: number; /** Missing in saves from before 0.4.0. */ day?: number; slot?: GameState["slot"] };
 }
 
 export interface SavedCampaign {
@@ -279,10 +279,10 @@ export class GameSession {
     const next = applyEvents(this.current, events);
     const marks = this.options.world.marks.filter((m) => next.flags[m.flag] && !this.current.flags[m.flag]).map((m) => m.textTr);
     const money = next.money - this.current.money;
-    const { locationId } = this.current;
-    const moves = bare.playerText !== null && (money !== 0 || locationId !== next.locationId);
+    const { locationId, day, slot } = this.current;
+    const moves = money !== 0 || locationId !== next.locationId || day !== next.day || slot !== next.slot;
     const turn: Turn = {
-      ...bare, ...((marks.length > 0 || money !== 0) && { changes: { money, marks } }), ...(moves && { from: { locationId, money: this.current.money } }),
+      ...bare, ...((marks.length > 0 || money !== 0) && { changes: { money, marks } }), ...(moves && { from: { locationId, money: this.current.money, day, slot } }),
     };
     await this.options.store.commitTurn(this.campaignId, this.log.length + 1, turn, events, next);
     this.current = next;

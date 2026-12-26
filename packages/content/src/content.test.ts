@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyEvents, findNarrationProblem, initialState, splitWords } from "@rpg/engine";
+import { applyEvents, findMistakes, findNarrationProblem, initialState, splitWords } from "@rpg/engine";
 import type { AuthoredBeats, GameEvent, Reply, SceneCard, World } from "@rpg/engine";
 import { worlds } from "./index";
 
@@ -56,6 +56,9 @@ describe.each(Object.values(worlds))("$id", (world) => {
     const unknown = [...written, ...suggested].flatMap((text) => splitWords(world, text).filter((p) => !p.meaning)
       .flatMap((p) => p.text.replaceAll("{offer}", "").match(/[A-Za-z]+(?:'[a-z]+)?/g) ?? []).filter((w) => !names.test(w)));
     expect([...new Set(unknown)]).toEqual([]);
+  });
+  it("finds no mistake in its own sentences", () => {
+    expect(written.flatMap((text) => findMistakes(text).issues)).toEqual([]);
   });
   it("takes an expression as a whole", () => {
     expect(splitWords(world, "Hm. I don’t follow you, love.")).toEqual([
