@@ -56,7 +56,10 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
     setWord(null);
     setPlace({ shown: shown + 1 });
   };
-  const settled = (work: () => void) => () => { if (Date.now() - lastReveal.current >= SETTLE_MS) work(); };
+  /** Also drops a second tap that arrives after its turn is over but before the new one is drawn. */
+  const settled = (work: () => void) => () => {
+    if (Date.now() - lastReveal.current >= SETTLE_MS && game?.turns.at(-1)?.id === turn?.id) work();
+  };
   const act = (work: () => Promise<unknown>) => settled(() => {
     setWord(null);
     void run(work);
@@ -65,6 +68,7 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
     if (!game || busy || !text) return;
     setWord(null);
     const done = await run(() => game.say(text, mode));
+    if (done === null) return;
     setFailed(!done);
     if (done) Keyboard.dismiss();
   };

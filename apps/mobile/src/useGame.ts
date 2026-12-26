@@ -39,9 +39,15 @@ export function useGame(world: World, settings: Settings, startOver: boolean) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
+  const working = useRef(false);
 
-  /** Resolves to true when the work succeeded. Also makes React draw the new state. */
-  const run = useCallback(async (work: () => Promise<unknown>): Promise<boolean> => {
+  /**
+   * Resolves to true when the work succeeded, and to null when other work was still running.
+   * Android can report one Enter key twice before React draws the busy screen.
+   */
+  const run = useCallback(async (work: () => Promise<unknown>): Promise<boolean | null> => {
+    if (working.current) return null;
+    working.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -51,6 +57,7 @@ export function useGame(world: World, settings: Settings, startOver: boolean) {
       setError(explain(e));
       return false;
     } finally {
+      working.current = false;
       setBusy(false);
     }
   }, []);
