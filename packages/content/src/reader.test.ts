@@ -310,7 +310,7 @@ describe("finishing the game's own hints", () => {
     for (const text of ["Why is it dangerous?", "Is it dangerous?", "Why is it dangerous to speak English?"]) expect(stranger(text).said, text).toContain("lost the war");
   });
 
-  it.each(["I can't carry them, they are too heavy", "I can't carry the sacks", "I can't, it's too heavy"])("asks for more, and does not leave: %s", (text) =>
+  it.each(["I can't carry them, they are too heavy", "I can't carry the sacks", "I can't, it's too heavy", "sorry sir I can't carry them"])("asks for more, and does not leave: %s", (text) =>
     expect(deal(text)).toMatchObject({ ended: null, offer: 4 }));
   it.each(["Ok, I have a question", "Ok, one question", "Okay, I have one condition", "Ok, I'm listening", "OK, but no tricks", "Ok let me see"])("is no deal yet: %s", (text) =>
     expect(deal(text).ended).toBeNull());

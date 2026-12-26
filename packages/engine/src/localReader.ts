@@ -155,7 +155,7 @@ const FILLER = /^(?:(?:my|friend|sir|man|please|thanks?|you|very|much|then|now|i
 const OTHER_WISH = /\blooking for (?!(?:\w+ ){0,4}(?:work|employment|jobs?|money|coins?|it|something|anything|you)\b)\w|\bi (?:am|was) lost\b|\b(?:go|get|going|way|back) home\b|\bneed (?:some )?help\b|\bhelp me\b|\bi (?:want|need) to know\b|\bi want your name\b|\bi (?:have )?lost my way\b|^yes,? i do not know where\b|\bi was sleeping\b/;
 /** "Ok, one question" and "Ok, let me see" are said before a yes. */
 const NOT_YET = /(?<!\b(?:no|no more|any|not ask|never ask|not have|not have a|good) )\b(?:questions?|condition)\b|\blet me (?:see|think)\b|\bi am listening\b/;
-const CANT_CARRY = /^(?:sorry |but )?i can not(?: (?:carry|lift)\b.*)?$/;
+const CANT_CARRY = /\bi can not(?: (?:carry|lift)\b.*)?$/;
 const PRICE_THEN_YES = new RegExp(`^(?:only )?${NUMBER}(?: (?:silver )?coins?)?\\? (?:yes|ok|deal|sure|fine|good|agreed)\\W*$`);
 const LATER = /\b(not (today|now|yet)|tomorrow|later|next (week|time))\b/;
 
@@ -225,7 +225,7 @@ function readIntent(
     if (PRICE_NO.test(t)) return "refuse";
     if (noWork) {
       // "I can't carry them, they are too heavy" asks for more money, or for help.
-      const other = statements.filter((p) => !CANT_CARRY.test(p));
+      const other = statements.map((p) => p.replace(CANT_CARRY, ""));
       if (/\bcan not (?:carry|lift)\b|\bcan not\b.*\bheavy\b/.test(t) && !other.some((p) => NO_WORK.some((w) => w.test(p)))) return "refuse";
       if (yes || more || NEEDS_SOMETHING.test(t)) return "refuse";
       // "I don't want it" may still be about the price, so he asks which one it is.
