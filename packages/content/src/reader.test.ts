@@ -35,7 +35,7 @@ describe("The Stranger", () => {
     "yes i looking for work", "I am looking for a job", "Sounds good, lead the way", "Why not?", "Take me with you", "okey",
     "I would love to.", "Absolutely!", "I must work", "Give me a job", "I am searching for a job", "Can I come with you?",
     "Yes, I do not have work", "yes, but I can't carry heavy things", "No problem, I can work.", "No, I'm not lost. I need work.",
-    "No, wait! I will come.", "No, but I can help you", "I WİLL COME", "Yes. I don't know where I am.",
+    "No, wait! I will come.", "No, but I can help you", "I WİLL COME", "Yes. I don't know where I am.", "Do you have a job for me?", "No worries, I come", "I need money so yes",
   ])("accepts: %s", (text) => expect(stranger(text).ended).toBe("interested"));
 
   it.each([
@@ -111,7 +111,8 @@ describe("The Deal", () => {
     ["I can't carry them alone", 4], ["I will not work without food", 3], ["I don't want to carry that sack", 3], ["I have ten coins.", 3],
     ["Can I have four coins?", 3], ["I want twenty five coins", 3], ["I want 5 coins because it is hard", 4], ["I'll take 2 coins", 3],
     ["OK but what is in the sacks?", 3], ["Yes. Can you repeat that slowly, please?", 3], ["Another trader pays me more", 4],
-    ["I will not carry them for less than 5 coins", 3], ["I can't.", 3], ["3 coins?", 3], ["Yes, but pay me first", 3], ["Hello", 3], ["asdf", 3], ["Can I open them?", 3], ["3 coins aren't...", 3],
+    ["I will not carry them for less than 5 coins", 3], ["I can't.", 3], ["3 coins?", 3], ["Yes, but pay me first", 3],
+    ["It is a lot of work for 3 coins", 4], ["I won't do it unless you pay 5", 3], ["3 is low", 4], ["Three coins? No way!", 3], ["Hello", 3], ["asdf", 3], ["Can I open them?", 3], ["3 coins aren't...", 3],
     ["I want 100 coins", 3], ["Is it 3 coins?", 3], ["I need more coins", 3],
   ])("stays open: %s (offer %i)", (text, offer) => {
     const result = deal(text);
@@ -182,14 +183,14 @@ describe("the last answers", () => {
     ["Why does grain need water?", "confronted"], ["Who is in the sack?", "confronted"], ["I read the list.", "confronted"],
     ["You are hiding something", "confronted"], ["I can't read", "covered"], ["Everything is not fine", "confronted"],
     ["No, everything is not okay. There is someone in the sack.", "confronted"], ["I will call the guards", "confronted"], ["Let him go!", "confronted"],
-    ["No, I can help you with the sacks", "covered"], ["I need water", null], ["I like the weather", null], ["Why?", null],
+    ["No, I can help you with the sacks", "covered"], ["I need water", null], ["I like the weather", null], ["Why?", null], ["I think you hide something", "confronted"], ["Everything's perfect", "covered"],
   ])("Is Something Wrong: %s", (text, ended) => expect(play("ch1.is_something_wrong", text).ended).toBe(ended));
 
   it.each([
     ["No, I didn't see it.", "covered"], ["What paper?", "covered"], ["Yes, here is your paper.", "gave"], ["I have it. Take it.", "gave"],
     ["Why is there a hole in the sack?", "confronted"], ["Is something alive in there?", "confronted"], ["I like the weather", null], ["Yes", null], ["Is it important?", null],
     ["I will not give it to you", "kept"], ["Yes, I saw it but wind took it", "covered"], ["Maybe. What will you give me?", "sold"],
-    ["Give me 10 coins and I give you the letter", "sold"], ["This is not my problem", null], ["Can you give me some food?", null],
+    ["Give me 10 coins and I give you the letter", "sold"], ["Not here", "covered"], ["This is not my problem", null], ["Can you give me some food?", null],
     ["I didn't see anything here", "covered"], ["I can't read", null],
   ])("He Comes Back: %s", (text, ended) => expect(play("ch1.he_comes_back", text).ended).toBe(ended));
 });

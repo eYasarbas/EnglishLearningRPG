@@ -39,6 +39,10 @@ export function readLocally(
     language: findMistakes(text),
   };
   if (!["ask", "leave", "threaten"].includes(intent)) found.argument = readArgument(t, topicId);
+  // "It is a lot of work for 3 coins" repeats his price to complain about it.
+  if (amount !== null && amount === scene.offer && found.argument !== "none" && !parts.some((p) => YES.test(p.text))) {
+    return { ...found, intent: "refuse", offerAmount: null };
+  }
   return found;
 }
 
@@ -57,7 +61,7 @@ export function plain(text: string): string {
     .replace(/\bcan't\b|\bcannot\b|\bcant\b/g, "can not").replace(/\bwon't\b|\bwont\b/g, "will not").replace(/\bain't\b/g, "is not")
     .replace(/n't\b/g, " not").replace(/\b(do|does|did|is|are|was|could|would|have|has)nt\b/g, "$1 not")
     .replace(/'m\b/g, " am").replace(/'re\b/g, " are").replace(/'ll\b/g, " will").replace(/'ve\b/g, " have")
-    .replace(/'d\b/g, " would").replace(/\blet's\b/g, "let us").replace(/\b(it|that|what|where|who|how|there|he|she|why|when)'s\b/g, "$1 is")
+    .replace(/'d\b/g, " would").replace(/\blet's\b/g, "let us").replace(/\b(it|that|what|where|who|how|there|he|she|why|when|everything|nothing|something|someone)'s\b/g, "$1 is")
     .replace(/\bim\b/g, "i am").replace(/\bgonna\b/g, "going to").replace(/\bwanna\b/g, "want to")
     .replace(/\b(okay|okey|okk|okays)\b/g, "ok").replace(/\bye(s{2,}|ss)\b/g, "yes").replace(/\balright\b/g, "all right")
     .replace(/\b(becouse|becaus|becuase|coz|cuz|'cause)\b/g, "because")
@@ -98,16 +102,16 @@ const DO_JOB = `(?:work|come|carry|start|try|do (?:it|this|that|anything|${JOB})
 /** Agrees when it starts a sentence. */
 const YES = /^(yes|yeah|yep|yup|ok|sure|deal|agreed|of course|absolutely|definitely|certainly|gladly|hell yeah)\b(?! not\b)/;
 /** Agrees when it is the whole sentence. */
-const YES_ALONE = /^(?:(?:oh|well|hm|then|please|that|it|this|sir|and) )*(?:(?:is|sounds|is a|are|a|seems) )*(?:all right|fine|great|perfect|good|good idea|with pleasure|why not|no problem|deal|fair|fair enough|good price|good offer|interesting offer|k|i guess so|i think so|i (?:am )?agree|i (?:do )?accept(?: \w+){0,3}|i am in|count me in|i am|i do|i can|i will|i would)(?: (?:for|with|by) me| then| sir)*$/;
+const YES_ALONE = /^(?:(?:oh|well|hm|then|please|that|it|this|sir|and) )*(?:(?:is|sounds|is a|are|a|seems) )*(?:all right|fine|great|perfect|good|good idea|with pleasure|why not|no problem|not a problem|no worries|deal|fair|fair enough|good price|good offer|interesting offer|k|i guess so|i think so|i (?:am )?agree|i (?:do )?accept(?: \w+){0,3}|i am in|count me in|i am|i do|i can|i will|i would)(?: (?:for|with|by) me| then| sir)*$/;
 const WISH_TO_WORK = [
   new RegExp(`\\bi (?:${NOT}\\w+ )?(?:want|need|would like|would love|am want|would be happy|am happy|am ready|am going|must|have)(?: to(?: can)?) ${DO_JOB}`),
   new RegExp(`\\bi (?:${NOT}\\w+ )?(?:want|need|would like|would love|am want)(?: go with you| come| ${JOB}\\b)`),
   /\bi (?:(?:am|was) )?(?:look|looking|search|searching)(?: for)? (?:a |an |any |some |new )*(?:job|work)\b/,
   new RegExp(`\\bi (?:will|can|shall|could|would|must) (?:${NOT}\\w+ )?${DO_JOB}`),
-  /\bi (?:will |can )?do anything\b|\bi would love to$|\bi am (?:ready|interested|coming)\b|\bi (?:am )?(?:come|coming|go|going|follow|following)(?: with)? you\b|\bi (?:came|am) here for (?:the )?(?:work|job)\b/,
+  /\bi (?:will |can )?do anything\b|\bi would love to$|\bi am (?:ready|interested|coming)\b|\bi (?:am )?(?:come|coming|go|going|follow|following)(?: with)? you\b|\bi come$|\bi (?:came|am) here for (?:the )?(?:work|job)\b/,
   /^(?:please |just |first )*(?:take me with|give me (?:a |the |some |this |your )*(?:job|work)|lead the way|show me the way|let us (?:go|do|start|shake|work|carry))\b|\bshake hands\b/,
 ];
-const MAY_I = /^(?:please )?(?:can|may|could) i (?:come|go|work|help)(?: with| for)?(?: you)?$/;
+const MAY_I = /^(?:please )?(?:(?:can|may|could) i (?:come|go|work|help)(?: with| for)?(?: you)?|(?:do you have|is there) (?:a |any |some )?(?:job|work)(?: for me)?)$/;
 const PRICE_IS_GOOD = /\b(?:coins?|\d+|three|four|five|six|price|offer)(?: \w+){0,3} (?:is|are) (?:ok|good|fine|fair|enough)\b/;
 
 /** A refusal counts only when nothing but these words follows: "I can't carry six sacks" is not a refusal. */
@@ -126,8 +130,8 @@ const NO = /^(?:no|nope|nah|never|absolutely not|of course not|not at all)(?: (?
 const NO_FIRST = /^(?:no|nope|nah) (?=(?:i|you|it|that|this|he|she|we|they|but|sorry|where|who|what|why|how|the|wait|please|let|give|because|my|your|can|do|are|is|am|\d+|two|three|four|five|six|seven|eight|nine|ten)\b)/;
 const LATER = /\b(not (today|now|yet)|tomorrow|later|next (week|time))\b/;
 
-const COMPLAINT = /\b(not|never|no) (\w+ ){0,2}(enough|fair|much|good|like (this|the|your) price)\b|\btoo (low|little|cheap|bad|few|small)\b|\bvery (low|little|cheap|few|small)\b|\b(unfair|cheap|low price|bad price|little money|deserve)\b/;
-const WANTS_MORE = /\b(more (money|coins?|silver)|(pay|give) (me )?more|higher|raise|better (price|offer)|(bit|little|much) more|want more|need more|double)\b|\bcoins? (per|each|every|for (each|every|one)) ?(sack)?\b|^(no )?more( please)?$|\bmore or i\b/;
+const COMPLAINT = /\b(not|never|no) (\w+ ){0,2}(enough|fair|much|good|like (this|the|your) price)\b|\btoo (low|little|cheap|bad|few|small)\b|\bvery (low|little|cheap|few|small)\b|\b(unfair|cheap|low price|bad price|little money|deserve)\b|\b(\d+|three|four|five|it|that|this|price) is (really |so )?(low|little)\b/;
+const WANTS_MORE = /\b(more (money|coins?|silver)|(pay|give) (me )?more|higher|raise|increase|worth more|better (price|offer)|(bit|little|much) more|want more|need more|double)\b|\bcoins? (per|each|every|for (each|every|one)) ?(sack)?\b|^(no )?more( please)?$|\bmore or i\b/;
 const PRICE_NO = /\bno to (?!the (work|job))|^to (the )?(price|money|coins?|\d+|three|four|five)\b|^(the|not the work the) (price|money|coins?)\b|\bnot the work\b|\bno deal\b|\bnot (a |fair |good |the )*(deal|ok|fine|agreed?|accept)\b|\bdo not want (for )?(\d+|three|four|five|money|coins?)\b|\bnot\b.* for (only |just )?(\d+|three|four|five|this (price|money))\b/;
 const NEEDS_SOMETHING = /\bi (really )?need (the |some |a )?(money|work|job)\b/;
 
@@ -137,7 +141,7 @@ interface Part { text: string; question: boolean }
 function splitAnswer(t: string): Part[] {
   const parts: Part[] = [];
   for (const sentence of t.match(/[^.!?,;]+[.!?,;]*/g) ?? []) {
-    const pieces = sentence.replace(/[.!?,;]+$/, "").trim().split(/ (?=but |because |so i |and i |then i )/);
+    const pieces = sentence.replace(/[.!?,;]+$/, "").trim().split(/ (?=but |because |so (?:i|yes|ok)\b|and i |then i )/);
     pieces.forEach((piece, i) => {
       let text = piece.replace(/^(and|so|but|then|well|oh) (?=\w)/, "");
       if (NO_FIRST.test(text)) {
@@ -176,6 +180,7 @@ function readIntent(
 
   if (deal) {
     if (amount !== null) return "offer";
+    if (/\bno way\W*$/.test(t)) return "refuse";
     if (/^(to )?the (work|job)\W*$|^both\W*$/.test(t)) return "leave";
     if (PRICE_NO.test(t)) return "refuse";
     if (noWork) {
@@ -225,7 +230,7 @@ function readArgument(t: string, topicId: string | null): InterpretResponse["arg
 }
 
 /** Common words. An answer with none of them is noise, or beyond this reader. */
-const KNOWN = /\b(i|you|he|she|it|we|they|me|my|your|this|that|the|a|is|are|am|do|does|did|can|could|will|would|want|need|have|yes|no|not|ok|sure|fine|deal|hello|hi|hey|let|us|look|see|there|here|in|on|friend|why|carry|what|where|who|when|how|which|help|please|thank|thanks|sorry|work|job|money|coins?|silver|sacks?|heavy|hard|food|hungry|go|come|leave|stop|good|bad|more|enough|because|to|for|of|right|nothing|maybe|never|danger|dangerous|far|water|tired|cold|afraid|normandy|english|run|wait|pardon|excuse|god|really|whatever|perhaps)\b/;
+const KNOWN = /\b(i|you|he|she|it|we|they|me|my|your|this|that|the|a|is|are|am|do|does|did|can|could|will|would|want|need|have|yes|no|not|ok|sure|fine|deal|hello|hi|hey|let|us|look|see|there|here|in|on|friend|why|carry|what|where|who|when|how|which|help|please|thank|thanks|sorry|work|job|money|coins?|silver|sacks?|heavy|hard|food|hungry|go|come|leave|stop|good|bad|more|enough|because|to|for|of|right|nothing|maybe|never|danger|dangerous|far|water|tired|cold|afraid|normandy|english|run|wait|pardon|excuse|god|really|whatever|perhaps|everything|perfect)\b/;
 
 // ------------------------------------------------------------------- amounts
 
@@ -250,7 +255,7 @@ function readAmount(t: string, offer: number): number | null {
     for (const part of sentence.split(/ but | because | so | and (?!\w+ coins)| (?=i (?:want|need|will|am)\b)/)) {
       const text = part.replace(/[.!?,;]/g, "").trim().replace(/^(no(?! to\b)|ok|yes|then|maybe|please|deal) (?=\S)/, "");
       const lowest = new RegExp(`\\b(?:not|no)\\b.*\\bless than ${NUMBER}\\b`).exec(text)
-        ?? new RegExp(`\\bif you (?:do )?not (?:pay|give)(?: me)? ${NUMBER}\\b`).exec(text);
+        ?? new RegExp(`\\b(?:if you (?:do )?not|unless you) (?:pay|give)(?: me)? ${NUMBER}\\b`).exec(text);
       if (lowest) { wish = value(lowest[1]!); continue; }
       if (NOT_A_WISH.test(text)) continue;
       const bare = new RegExp(`^(?:at least )?${NUMBER}(?: ${COIN})?(?: please| (?:is|are) (?:better|good|ok|fair|fine))?$`).exec(text);

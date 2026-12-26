@@ -832,7 +832,7 @@ export const aNewLife: World = {
         },
         {
           id: "accuses", hint: "The player says that something is wrong, calls him a bad man, wants the guards, or wants someone to be free.",
-          pattern: /\b(guards?|soldiers|police|let (him|her|them|it|the \w+) (go|out)|you are (a |an )?(\w+ )?(monster|bad|evil|thief|liar|lying|hiding)|not (fine|ok|good|all right|right)|(is|are) (very |not )?(strange|wrong)|truth|secret|bad man)\b|^yes\W*$/,
+          pattern: /\b(guards?|soldiers|police|let (him|her|them|it|the \w+) (go|out)|you (are )?(a |an )?(\w+ )?(monster|bad|evil|thief|liar|lying|lie|hide|hiding)|not (fine|ok|good|all right|right)|(is|are) (very |not )?(strange|wrong)|truth|secret|bad man)\b|^yes\W*$/,
           unless: /\b(nothing|not) (is )?wrong\b|\b(list|read|water|heard?|noise|voice|who is|someone|somebody|child)\b/,
           replies: [reply(
             `The player says openly that something is wrong. The merchant stops smiling and warns the player. ${STANDING_SACK.outcome}`,
@@ -840,7 +840,7 @@ export const aNewLife: World = {
         },
         {
           id: "heard", hint: "The player heard or saw something, or thinks someone is in the sack.",
-          pattern: /\b(noise|sound|voice|whisper\w*|heard?|mov(e|es|ed|ing)|alive|someone|somebody|who|person|child|kid|boy|girl|hand|crying|(saw|see) (something|it))\b/,
+          pattern: /\b(noise|sound|voice|whisper\w*|heard?|mov(e|es|ed|ing)|alive|someone|somebody|who|person|child|kid|boy|girl|hand|crying|(saw|see) (something|it)|something (is )?(in|inside))\b/,
           unless: /\b(not|never) (\w+ )?(hear|heard|see)\b|\bheard nothing\b|\bwho are you\b/,
           replies: [reply(
             `The player heard or saw something in the sacks. The merchant says that good ears are bad luck. ${STANDING_SACK.outcome}`,
@@ -856,7 +856,7 @@ export const aNewLife: World = {
         },
         {
           id: "calm", hint: "The player says that nothing is wrong, or hides what they know.",
-          pattern: /\b(nothing|no problem|everything (is )?(fine|ok|good|all right)|all (is )?(good|ok|fine|right)|(it|that) is (ok|fine|all right)|i am (just |very |only )?(fine|ok|good|ready|tired|hungry|reading)|(did|do|have|can) not (hear|see|heard|seen|know)|not wrong|not at all|(help|carry) (you|the|them)|let us (go|work|start|carry))\b|^no\W*(sir|sorry)?\W*$/,
+          pattern: /\b(nothing|no problem|everything (is )?(fine|ok|good|perfect|all right)|never mind|all (is )?(good|ok|fine|right)|(it|that) is (ok|fine|all right)|i am (just |very |only )?(fine|ok|good|ready|tired|hungry|reading)|(did|do|have|can) not (hear|see|heard|seen|know)|not wrong|not at all|(help|carry) (you|the|them)|let us (go|work|start|carry))\b|^no\W*(sir|sorry)?\W*$/,
           replies: [reply(
             `The player hides what they know. The merchant says good, but does not believe it. ${WARM_SACK.outcome}`,
             [beats([merchant("neutral", "Good."), tell("He doesn't believe you. But the sun is high, and he has no time."), ...WARM_SACK.beats])], { ends: "covered" })],
@@ -962,8 +962,8 @@ export const aNewLife: World = {
         },
         {
           id: "gives", hint: "The player gives the paper back.",
-          pattern: /\b(here (it )?(is|you are)|here$|here[.,!]|take it|give (it|you)|i (have|found|picked) (it|this|your|a|the) ?(paper|letter)?|this (one|paper|letter)|is this)\b|^here\b/,
-          unless: /\b(not|never) (have|found|find|see|seen|saw)\b|\bno paper\b|\bnothing\b/,
+          pattern: /\b(here (it )?(is|you are)|here$|here[.,!]|take it|give (it|you)|i (have|found|picked) (it|this|your|a|the) ?(paper|letter)?|this (one|paper|letter)|is this)\b|^here\b|^yes\W+take\b/,
+          unless: /\b(not|never) (have|found|find|see|seen|saw|here)\b|\bno paper\b|\bnothing\b/,
           replies: [reply(
             `The player gives the letter back. The merchant asks if they read it, does not wait for the answer, and leaves quickly. ${POINTING.outcome}`,
             [beats([
@@ -973,7 +973,7 @@ export const aNewLife: World = {
         },
         {
           id: "denies", hint: "The player says they saw nothing, or asks what paper he means.",
-          pattern: /^no\b(?! (problem|i have))|\b(did|do|have) not (see|have|know|find|found|seen|saw|your)\b|\b(saw|found|see) nothing\b|^nothing\b|\bwhat (kind of )?paper\b|\bwhich paper\b|\bno paper\b|\bnever\b/,
+          pattern: /^no\b(?! (problem|i have))|\b(did|do|have) not (see|have|know|find|found|seen|saw|your)\b|\b(saw|found|see) nothing\b|^nothing\b|\bwhat (kind of )?paper\b|\bwhich paper\b|\bno paper\b|\bnever\b|\bnot here\b/,
           replies: [reply(
             `The player says they did not see a paper. The merchant looks at the player's hands, then goes back to his cart. ${POINTING.outcome}`,
             [beats([
