@@ -38,6 +38,8 @@ cd apps/mobile
 npx eas-cli@latest build -p android --profile preview
 ```
 
+Android bir güncellemeyi yalnızca aynı anahtarla imzalanmışsa kurar. Bütün APK'lar bu yüzden tek anahtarla, depo dışında saklanan `english-rpg.keystore` ile imzalanır. EAS kullanacaksan ilk derlemeden önce `npx eas-cli@latest credentials -p android` ile bu dosyayı yükle. EAS'in kendi anahtarını üretmesine izin verirsen eski uygulamayı kaldırman gerekir ve kayıtların silinir.
+
 ## Yapay zekâ sunucusunu kurma
 
 Cloudflare hesabı ve Anthropic API anahtarı gerekir. Anahtar yalnızca Cloudflare'de durur, uygulamaya hiç girmez.

@@ -1,7 +1,9 @@
-import type { DocumentCard, GameSession, Turn } from "@rpg/engine";
+import type { DocumentCard, GameSession, Turn, World } from "@rpg/engine";
 import { useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { TextInputInstance } from "react-native";
+import { Words } from "./StoryText";
+import type { OnWord } from "./StoryText";
 import { color, TOUCH } from "./theme";
 import { Button } from "./ui";
 
@@ -21,7 +23,9 @@ export function Answer({ game, turn, draft, size, compact, onDraft, onSay }: {
     <Pressable
       key={starter} style={styles.starter} accessibilityRole="button" accessibilityHint="Cevabını bununla başlatır"
       onPress={() => {
-        onDraft(starter.replace(/\s*\.\.\.\??$/, " ").replace(/\s*\.\.\.\s*/g, " "));
+        // The player's own words stay. Only a hint is replaced by another hint.
+        const own = turn.hintStarters.some((s) => opening(s).trim() === text) ? "" : text;
+        onDraft(own ? `${own} ${opening(starter)}` : opening(starter));
         input.current?.focus();
       }}
     >
@@ -54,17 +58,24 @@ export function Answer({ game, turn, draft, size, compact, onDraft, onSay }: {
   );
 }
 
+const opening = (starter: string) => starter.replace(/\s*\.\.\.\??$/, " ").replace(/\s*\.\.\.\s*/g, " ");
+
 /** Shows the paper inside the scrolling text, so that large letters never push it off the screen. */
-export function Paper({ card, tried, chosen, size, onChoose }: {
+export function Paper({ world, card, tried, chosen, size, onChoose, onWord }: {
+  world: World;
   card: DocumentCard;
   tried: (string | null)[];
   chosen: string | null;
   size: number;
   onChoose: (lineId: string) => void;
+  /** Tapping a word shows its meaning and also chooses its line. */
+  onWord: OnWord;
 }) {
   return (
     <View style={styles.paper} accessibilityRole="radiogroup">
-      <Text style={[styles.paperTitle, { fontSize: size - 4 }]}>{card.document.title}</Text>
+      <Text style={[styles.paperTitle, { fontSize: size - 4 }]}>
+        <Words world={world} text={card.document.title} onWord={onWord} />
+      </Text>
       {card.document.lines.map((line) => (
         <Pressable
           key={line.id} disabled={tried.includes(line.id)} onPress={() => onChoose(line.id)} accessibilityRole="radio"
@@ -72,7 +83,10 @@ export function Paper({ card, tried, chosen, size, onChoose }: {
           style={[styles.paperLine, chosen === line.id && styles.chosen]}
         >
           <Text style={[styles.paperText, { fontSize: size - 1, lineHeight: Math.round(size * 1.35) }, tried.includes(line.id) && styles.tried]}>
-            {line.text}
+            <Words world={world} text={line.text} onWord={(word, meaning) => {
+              onWord(word, meaning);
+              if (!tried.includes(line.id)) onChoose(line.id);
+            }} />
           </Text>
         </Pressable>
       ))}

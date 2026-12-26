@@ -39,8 +39,8 @@ describe("world state", () => {
 });
 
 describe("negotiation", () => {
-  it("accepts a fair number with a reason", () => {
-    const { state, last } = negotiate({ intent: "offer", offerAmount: 5, argument: "effort" });
+  it("accepts a fair number with enough reasons", () => {
+    const { state, last } = negotiate({ argument: "need" }, { intent: "offer", offerAmount: 5, argument: "effort" });
     expect(last.ended).toBe("agreed");
     expect(state.vars.agreed_pay).toBe(5);
     expect(state.flags.hired).toBe(true);
@@ -55,7 +55,7 @@ describe("negotiation", () => {
 
   it.each([
     { intent: "refuse", offerAmount: 3 }, { intent: "ask", offerAmount: 3 }, { intent: "refuse", argument: "fairness" },
-    { intent: "ask", offerAmount: 2, argument: "effort" }, { intent: "refuse" }, { intent: "answer" }, { intent: "lie" },
+    { intent: "ask", offerAmount: 2, argument: "effort" }, { intent: "offer", offerAmount: 2 }, { intent: "accept", offerAmount: 1 }, { intent: "refuse" }, { intent: "answer" }, { intent: "lie" },
   ] as Partial<InterpretResponse>[])("never closes on %o", (answer) => {
     expect(negotiate(answer).last.ended).toBeNull();
   });
@@ -148,6 +148,11 @@ describe("what the narrator may know", () => {
     expect(check("Three children sleep.")).toMatch(/must not know/);
     expect(check("Four coins.", "merchant_01", "There is a child in...")).toMatch(/must not know/);
     expect(check("A child? No.", "merchant_01", "Yes, I...", "Is there a child inside?")).toBeNull();
+    expect(check("Yes, there is a child in the sack.", "merchant_01", "Yes, I...", "Is there a child inside?")).toMatch(/must not know/);
+    expect(check("Something is breathing in there.")).toMatch(/must not know/);
+    for (const wrong of ["Fifteen coins.", "A hundred coins.", "I'll pay six.", "Six more coins."]) expect(check(wrong), wrong).toMatch(/price/);
+    expect(check("Four coins.", "merchant_01", "All right, 6 coins...")).toMatch(/price 6/);
+    expect(check("Four coins for six sacks. Ten minutes.")).toBeNull();
     expect(check("Hello.", "isabelle")).toMatch(/may speak/);
     expect(check("word ".repeat(120))).toMatch(/Too long/);
   });

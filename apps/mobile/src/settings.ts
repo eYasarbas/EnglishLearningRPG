@@ -15,12 +15,33 @@ export type Settings = z.infer<typeof Settings>;
 const DEFAULTS: Settings = { proxy: null, level: "A2", textSize: 18 };
 const KEY = "settings.v1";
 
+/** false after a failed read, so that defaults never overwrite a pairing that is still there. */
+let readable = true;
+
 export async function loadSettings(): Promise<Settings> {
+  let saved: string | null;
   try {
-    const parsed = Settings.safeParse(JSON.parse((await readSecret(KEY)) ?? "null"));
+    saved = await readSecret(KEY);
+  } catch {
+    readable = false;
+    return DEFAULTS;
+  }
+  try {
+    const parsed = Settings.safeParse(JSON.parse(saved ?? "null"));
     return parsed.success ? parsed.data : DEFAULTS;
   } catch {
     return DEFAULTS;
   }
 }
-export const saveSettings = (settings: Settings) => writeSecret(KEY, JSON.stringify(settings));
+
+/** Resolves to false when the settings hold only until the app closes. */
+export async function saveSettings(settings: Settings): Promise<boolean> {
+  if (!readable && !settings.proxy) return false;
+  try {
+    await writeSecret(KEY, JSON.stringify(settings));
+    readable = true;
+    return true;
+  } catch {
+    return false;
+  }
+}

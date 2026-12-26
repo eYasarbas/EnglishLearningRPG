@@ -19,10 +19,13 @@ export function cleanAddress(input: string): string | null {
 }
 
 async function call<T extends z.ZodType>(
-  url: string, schema: T, options: { token?: string; body?: unknown },
+  url: string, schema: T, options: { token?: string; body?: unknown; signal?: AbortSignal },
 ): Promise<z.infer<T>> {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const stop = () => abort.abort();
+  const timer = setTimeout(stop, TIMEOUT_MS);
+  if (options.signal?.aborted) stop();
+  options.signal?.addEventListener("abort", stop);
   let status: number;
   let json: unknown;
   try {
@@ -44,6 +47,7 @@ async function call<T extends z.ZodType>(
     throw error instanceof ProxyFailure ? error : new ProxyFailure("offline");
   } finally {
     clearTimeout(timer);
+    options.signal?.removeEventListener("abort", stop);
   }
   if (status !== 200) {
     const error = ProxyError.safeParse(json);
@@ -61,8 +65,8 @@ type Proxy = { url: string; token: string };
 export const usage = ({ url, token }: Proxy) => call(`${url}/v1/usage`, UsageResponse, { token });
 
 export const proxyPerformer = ({ url, token }: Proxy): Performer => ({
-  interpret: (body) => call(`${url}/v1/interpret`, InterpretResponse, { token, body }),
-  narrate: (body) => call(`${url}/v1/narrate`, NarrateResponse, { token, body }),
+  interpret: (body, signal) => call(`${url}/v1/interpret`, InterpretResponse, { token, body, signal }),
+  narrate: (body, signal) => call(`${url}/v1/narrate`, NarrateResponse, { token, body, signal }),
 });
 
 const MESSAGES: Record<ProxyFailure["code"], string> = {
@@ -70,7 +74,7 @@ const MESSAGES: Record<ProxyFailure["code"], string> = {
   wrong_server: "Bu adresten beklenmeyen bir cevap geldi. Ayarlardaki sunucu adresini kontrol et.",
   budget_exceeded: "Bütçe sınırına ulaşıldı. Kaydın güvende, sınır yenilenince devam edebilirsin.",
   unauthorized: "Eşleştirme geçersiz. Ayarlardan telefonu yeniden eşleştir.",
-  not_configured: "Sunucunun ayarları eksik. README'deki kurulum adımlarına bak.",
+  not_configured: "Sunucunun ayarları eksik ya da API anahtarı geçersiz. README'deki kurulum adımlarına bak.",
   invalid_request: "Sunucu isteği kabul etmedi. Uygulama ile sunucu sürümü farklı olabilir.",
   model_failed: "Cevap işlenemedi. Yazdığın duruyor, yeniden gönderebilirsin.",
 };

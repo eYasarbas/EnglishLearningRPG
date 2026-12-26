@@ -18,13 +18,20 @@ export const InterpretResponse = z.object({
   /** One of the ids in the request, or null. */
   topicId: z.string().nullable(),
   offerAmount: z.number().nullable(),
-  argument: z.enum(["effort", "risk", "fairness", "need", "friendship", "none"]),
+  /** "other" is a real reason that fits nowhere else. */
+  argument: z.enum([
+    "effort", "distance", "health", "risk", "fairness", "need", "skill", "friendship", "rival", "other", "none",
+  ]),
   tone: z.enum(["polite", "neutral", "rude"]),
   /** "low" makes the character ask back instead of guessing. */
   confidence: z.enum(["high", "medium", "low"]),
   language: z.object({
     meaningClear: z.boolean(),
-    /** null when the sentence is already correct. */
+    /**
+     * The whole text in correct English. null when it is already correct, or when
+     * the reader is sure only about the parts in "issues". For a text in another
+     * language: what the player could say in English.
+     */
     corrected: z.string().nullable(),
     issues: z.array(z.object({
       quote: z.string(),
@@ -45,6 +52,8 @@ export const InterpretRequest = z.object({
   /** What the player is trying to do in this scene. No secrets. */
   situation: shortText,
   lastLine: shortText,
+  /** The price on the table, in a negotiation. */
+  currentOffer: z.number().nullable(),
   playerText: z.string().trim().min(1).max(300),
   /** Things the characters can react to in this scene. No secrets. */
   topics: z.array(z.object({ id: z.string().max(60), hint: z.string().max(200) })).max(20),

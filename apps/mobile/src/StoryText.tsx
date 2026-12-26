@@ -41,10 +41,15 @@ export function PlayerLine({ turn, size }: { turn: Turn; size: number }) {
   return (
     <View style={styles.player}>
       <Text style={[styles.playerText, { fontSize: size - 1 }]}>{turn.playerText}</Text>
-      {corrected && (
+      {(corrected || issues.length > 0) && (
         <Text style={[styles.correction, { fontSize: size - 4, lineHeight: Math.round((size - 4) * 1.4) }]}>
-          <Text style={styles.corrected}>{corrected}</Text>
-          {issues[0] ? `\n${issues[0].noteTr}` : ""}
+          {corrected
+            ? <><Text style={styles.corrected}>{corrected}</Text>{issues[0] && `\n${issues[0].noteTr}`}</>
+            : issues.map((issue, i) => (
+              <Text key={issue.quote}>
+                {i > 0 && "\n"}{issue.quote} → <Text style={styles.corrected}>{issue.fix}</Text>{`\n${issue.noteTr}`}
+              </Text>
+            ))}
         </Text>
       )}
     </View>

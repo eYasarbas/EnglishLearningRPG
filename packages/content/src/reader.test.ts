@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEvents, findMistake, initialState, readLocally, resolve } from "@rpg/engine";
+import { applyEvents, findMistakes, initialState, isUnfinished, readLocally, resolve } from "@rpg/engine";
 import type { GameState, Resolution } from "@rpg/engine";
 import { aNewLife as world } from "./aNewLife";
 
@@ -14,6 +14,7 @@ function play(cardId: string, ...texts: string[]) {
     const scene = {
       topics: "topics" in card ? card.topics : [],
       offer: card.interaction === "negotiation" ? state.scene?.vars.offer ?? card.rules.limits[0]! : null,
+      phrases: world.phrases,
     };
     const result = resolve(world, state, card, { kind: "say", reading: readLocally(text, scene) });
     replies.push(result);
@@ -25,25 +26,32 @@ function play(cardId: string, ...texts: string[]) {
 const stranger = (...texts: string[]) => play("ch1.the_stranger", ...texts);
 const deal = (...texts: string[]) => play("ch1.the_deal", ...texts);
 
-// The sentences below come from play tests in which the first reader failed.
+// The sentences below come from play tests in which an earlier reader failed.
 
 describe("The Stranger", () => {
   it.each([
     "Yes.", "Yes, I need work.", "Of course", "yeah", "OK, let's go", "I can do it", "I will come with you",
     "Sorry, I was only scared. I want to work.", "I am going to work with you", "I have no choice, I will come.",
-    "yes i looking for work", "I am looking for a job",
+    "yes i looking for work", "I am looking for a job", "Sounds good, lead the way", "Why not?", "Take me with you", "okey",
+    "I would love to.", "Absolutely!", "I must work", "Give me a job", "I am searching for a job", "Can I come with you?",
+    "Yes, I do not have work", "yes, but I can't carry heavy things", "No problem, I can work.", "No, I'm not lost. I need work.",
+    "No, wait! I will come.", "No, but I can help you", "I WİLL COME", "Yes. I don't know where I am.",
   ])("accepts: %s", (text) => expect(stranger(text).ended).toBe("interested"));
 
   it.each([
     "No.", "No, thank you.", "I'm not looking for work.", "I am not looking for work.", "I do not want to work for you.",
     "I'm sorry, but I can't trust you.", "I am sorry, I can not work today", "I don't want to come.", "Goodbye.", "Leave me alone.",
+    "Thanks, but no", "Not today", "No, I am not.", "I already have a job", "I refuse",
   ])("refuses: %s", (text) => expect(stranger(text).ended).toBe("refused"));
 
   it.each([
     "Hello", "I am hungry.", "My name is Ali.", "I'm not sure.", "I have no money and no home", "Tell me more about the work.",
     "I don't understand.", "How much will you pay me for one day?", "Can I ask one question?", "I want 100 coins",
     "I'm hurt. Where am I?", "Are you going to kill me?", "I will not hurt you.", "evet iş arıyorum", "Çok ağır", "zz", "asdf",
-    "you are ugly old man lol", "I am not a fool", "Where am I?", "Who are you?", "What happens if I say no?", "Yes, I'm looking for...",
+    "you are ugly old man lol", "I am not a fool", "Where am I?", "Who are you?", "What happens if I say no?",
+    "No, where am I?", "No, I don't understand.", "I don't trust you but I need money.", "Yes and no", "Yes, but not today", "I'm fine",
+    "I am in pain", "I am in trouble", "I agree with you, it's cold", "That's all right, I'll walk", "I can cut wood", "I can fight for you",
+    "I want to cut my hair", "I will hit the road", "Shut up", "I don't trust you",
     "I was sleeping and now I am here", "I like your beard",
   ])("goes on after: %s", (text) => {
     const { ended, state } = stranger(text);
@@ -61,18 +69,28 @@ describe("The Stranger", () => {
   });
 
   it("warns once and then leaves when the answers lead nowhere", () => {
-    const { replies } = stranger("I like horses", "The sky is grey", "I like horses", "The sky is grey");
-    expect(replies.map((r) => r.ended)).toEqual([null, null, null, "refused"]);
-    expect(replies[2]!.fallback.beats.at(-1)!.text).toMatch(/Last time/);
+    const { replies } = stranger("I like horses", "The sky is grey", "I like horses", "The sky is grey", "I like horses");
+    expect(replies.map((r) => r.ended)).toEqual([null, null, null, null, "refused"]);
+    expect(replies[3]!.fallback.beats.at(-1)!.text).toMatch(/Say yes, or say no/);
+  });
+
+  it("never leaves because of questions", () => {
+    const { replies } = stranger("Who am I?", "How can I go home?", "When will I start?", "Is it hard?", "Do you like horses?", "Do you like rain?", "Do you like me?");
+    expect(replies.every((r) => r.ended === null)).toBe(true);
+  });
+
+  it("drops his question when the answer already holds a yes", () => {
+    expect(stranger("Good morning sir. My name is Emre. I am looking for work.").said).toMatch(/yourself\. Good\. You don't/);
+    expect(stranger("Good morning sir. My name is Emre.").said).toMatch(/yourself\. Now, the work/);
   });
 });
 
 describe("The Deal", () => {
   it.each([
     ["Yes.", 3], ["It's a deal.", 3], ["OK, 3 coins.", 3], ["Let's shake hands", 3],
-    ["I want five coins for six sacks because they are heavy.", 5],
-    ["No, it is not enough. I want 5 coins, the sacks are heavy.", 5],
-    ["I want 4 coins because I am hungry", 4], ["Can you pay five coins? The sacks are heavy.", 5],
+    ["I want four coins for six sacks because they are heavy.", 4], ["No, it is not enough. I want 4 coins, the sacks are heavy.", 4],
+    ["I want 4 coins because I am hungry", 4], ["Can you pay four coins? The sacks are heavy.", 4], ["3 coins is good", 3],
+    ["That is a good price", 3], ["It's fair.", 3], ["No problem, I'll carry them", 3], ["I don't like it but ok", 3],
     ["Give me one more coin because it's hard.", 4],
   ])("closes: %s", (text, pay) => {
     const { ended, state } = deal(text);
@@ -86,7 +104,14 @@ describe("The Deal", () => {
     ["One of the sacks moved. What is inside?", 3], ["What is in that one?", 3], ["Can you pay two more?", 3], ["When do we leave?", 3],
     ["What happens if I say no?", 3], ["I no understand what you say", 3], ["Çok ağır", 3], ["anlamadım", 3], ["ne kadar vereceksin", 3],
     ["Where will I eat the hot meal?", 3], ["How far is the warehouse?", 3], ["How many sacks?", 3], ["I want more money because work is hard", 4],
-    ["six coins or nothing", 3], ["No", 3], ["I am sick", 4], ["Hello", 3], ["asdf", 3], ["Can I open them?", 3], ["3 coins aren't...", 3],
+    ["six coins or nothing", 3], ["No", 3], ["I am sick", 4],
+    ["You said 3 coins but it is not enough", 4], ["You said 3 coins but it is not", 3], ["Can you give me one coin now?", 3],
+    ["I want two coins now", 3], ["Can you give me two coins now and two coins later?", 3], ["One coin per sack because they are heavy", 4],
+    ["Six sacks six coins, one coin for one sack.", 4], ["I'll come back in two hours", 3], ["Yes, but only two sacks", 3],
+    ["I can't carry them alone", 4], ["I will not work without food", 3], ["I don't want to carry that sack", 3], ["I have ten coins.", 3],
+    ["Can I have four coins?", 3], ["I want twenty five coins", 3], ["I want 5 coins because it is hard", 4], ["I'll take 2 coins", 3],
+    ["OK but what is in the sacks?", 3], ["Yes. Can you repeat that slowly, please?", 3], ["Another trader pays me more", 4],
+    ["I will not carry them for less than 5 coins", 3], ["I can't.", 3], ["3 coins?", 3], ["Yes, but pay me first", 3], ["Hello", 3], ["asdf", 3], ["Can I open them?", 3], ["3 coins aren't...", 3],
     ["I want 100 coins", 3], ["Is it 3 coins?", 3], ["I need more coins", 3],
   ])("stays open: %s (offer %i)", (text, offer) => {
     const result = deal(text);
@@ -101,7 +126,7 @@ describe("The Deal", () => {
     const texts = replies.map((r) => r.fallback.beats.map((b) => b.text).join(" "));
     expect(texts[0]).toMatch(/Grain/);
     expect(texts[1]).toMatch(/Rats/);
-    expect(texts[2]).toMatch(/you saw nothing/);
+    expect(texts[2]).toMatch(/You hit your head/);
     expect(texts[3]).toMatch(/shaking/);
     expect(offer).toBe(4);
     expect(deal("Tell me the truth or I go to the guards").said).toMatch(/4 coins, and no more questions/);
@@ -112,9 +137,11 @@ describe("The Deal", () => {
     expect([ended, offer]).toEqual([null, 3]);
   });
 
-  it("pays the highest price only for two different reasons", () => {
+  it("pays the highest price only for three different reasons", () => {
     expect(deal("I want 6 coins because the sacks are heavy")).toMatchObject({ ended: null, offer: 4 });
-    expect(deal("I want 6 coins because the sacks are heavy", "I want 6 coins because I am hungry").state.vars.agreed_pay).toBe(6);
+    const six = ["I want 6 coins because the sacks are heavy", "I want 6 coins because I am hungry"];
+    expect(deal(...six)).toMatchObject({ ended: null, offer: 5 });
+    expect(deal(...six, "I want 6 coins because it is far").state.vars.agreed_pay).toBe(6);
   });
 
   it("warns before he leaves, and never leaves after a new reason", () => {
@@ -123,8 +150,29 @@ describe("The Deal", () => {
     expect(replies[2]!.fallback.beats.at(-1)!.text).toMatch(/Last time/);
   });
 
-  it("says no twice before a bare no ends the talk", () => {
-    expect(deal("No", "No").ended).toBe("walked_away");
+  it("understands what a second no is about", () => {
+    for (const price of ["No", "No to 3 coins", "To 3 coins", "No to 3 coins, yes to the work", "No to the coins", "No, I want the work", "No, but I want to work", "no, more"]) {
+      expect(deal("No", price).ended, price).toBeNull();
+    }
+    for (const work of ["No to the work", "To the work", "The work", "Both", "I don't want the work"]) {
+      expect(deal("No", work).ended, work).toBe("walked_away");
+    }
+  });
+
+  it("answers the good lines", () => {
+    expect(deal("I saw a hand!").said).toMatch(/hit your head/);
+    expect(deal("I will tell to soldiers").said).toMatch(/guards don't like/);
+    expect(deal("Make it 5 and I will not tell anyone about the moving sack").said).toMatch(/Quiet! 4 coins/);
+    expect(deal("it is far").said).toMatch(/grandmother/);
+    expect(deal("I'll take 2 coins").said).toMatch(/less than I said/);
+    expect(deal("You know the sack moves").state.flags.asked_about_sack).toBe(true);
+  });
+
+  it("never shows an unfilled price", () => {
+    for (const line of ["Yes. Where is the money? Tell me the truth.", "OK, deal. What is in the sacks?"]) {
+      const { replies } = deal("What is in the sacks?", line);
+      expect(JSON.stringify(replies)).not.toContain("{offer}");
+    }
   });
 });
 
@@ -132,28 +180,64 @@ describe("the last answers", () => {
   it.each([
     ["No, nothing. I'm just tired.", "covered"], ["No", "covered"], ["Everything is fine", "covered"], ["I heard nothing", "covered"],
     ["Why does grain need water?", "confronted"], ["Who is in the sack?", "confronted"], ["I read the list.", "confronted"],
-    ["You are hiding something", "confronted"], ["I like the weather", "covered"],
+    ["You are hiding something", "confronted"], ["I can't read", "covered"], ["Everything is not fine", "confronted"],
+    ["No, everything is not okay. There is someone in the sack.", "confronted"], ["I will call the guards", "confronted"], ["Let him go!", "confronted"],
+    ["No, I can help you with the sacks", "covered"], ["I need water", null], ["I like the weather", null], ["Why?", null],
   ])("Is Something Wrong: %s", (text, ended) => expect(play("ch1.is_something_wrong", text).ended).toBe(ended));
 
   it.each([
     ["No, I didn't see it.", "covered"], ["What paper?", "covered"], ["Yes, here is your paper.", "gave"], ["I have it. Take it.", "gave"],
-    ["Why is there a hole in the sack?", "confronted"], ["Is something alive in there?", "confronted"], ["I like the weather", "covered"],
+    ["Why is there a hole in the sack?", "confronted"], ["Is something alive in there?", "confronted"], ["I like the weather", null], ["Yes", null], ["Is it important?", null],
+    ["I will not give it to you", "kept"], ["Yes, I saw it but wind took it", "covered"], ["Maybe. What will you give me?", "sold"],
+    ["Give me 10 coins and I give you the letter", "sold"], ["This is not my problem", null], ["Can you give me some food?", null],
+    ["I didn't see anything here", "covered"], ["I can't read", null],
   ])("He Comes Back: %s", (text, ended) => expect(play("ch1.he_comes_back", text).ended).toBe(ended));
+});
+
+describe("Turkish and unfinished answers", () => {
+  it.each([
+    ["Daha fazla para istiyorum", "I want more money."], ["Ben iş istemiyorum", "I don't want the work."], ["is ariyorum", "Yes, I'm looking for work."],
+    ["ben iş arıyorum", "Yes, I'm looking for work."], ["Çuvalda ne var", "What is in the sack?"], ["tamam", "Yes."],
+  ])("%s gets a hint: %s", (text, english) => {
+    const result = deal(text);
+    expect(result.said).toMatch(/English/);
+    expect(result.replies[0]!.fallback.hintStarters).toEqual([english]);
+  });
+
+  it("takes a Turkish name in an English sentence for English", () => {
+    expect(stranger("My name is Çağlar. Yes!").ended).toBe("interested");
+  });
+
+  it("notices a hint that was sent without its end", () => {
+    const hints = ["Yes, I'm looking for...", "Is there...?", "Yes, I'll come."];
+    for (const text of ["Yes, I'm looking for", "Is there", "3 coins aren't enough, because", "I am..."]) expect(isUnfinished(text, hints), text).toBe(true);
+    for (const text of ["Yes, I'll come.", "What are you looking at?", "Yes, I want", "No"]) expect(isUnfinished(text, hints), text).toBe(false);
+  });
 });
 
 describe("corrections without a model", () => {
   it.each([
-    ["yes i looking for work", "Yes, I'm looking for work."], ["Nothing. I just looking.", "Nothing. I'm just looking."],
-    ["i am want five coin", "I want five coin."], ["How much you pay?", "How much do you pay?"], ["I am agree", "I agree."],
-    ["I have 25 years old", "I'm 25 years old."], ["I didn't wanted this", "I didn't want this."],
-    ["because I hungry", "Because I'm hungry."], ["He have a gun?", "He has a gun?"], ["Where I am?", "Where am I?"],
-    ["I want five coin.", "I want five coins."], ["I can to carry them", "I can carry them."], ["I no understand", "I don't understand."],
-  ])("%s", (text, corrected) => expect(findMistake(text).corrected).toBe(corrected));
+    ["yes i looking for work", ["i looking", "I'm looking"]], ["Nothing. I just looking.", ["I just looking", "I'm just looking"]],
+    ["How much you pay?", ["How much you pay", "How much do you pay"]], ["I am agree", ["I am agree", "I agree"]],
+    ["I have 25 years old", ["I have 25 years old", "I'm 25 years old"]], ["I didn't wanted this", ["didn't wanted", "didn't want"]],
+    ["because I hungry", ["I hungry", "I'm hungry"]], ["He have a gun?", ["He have", "He has"]], ["Where I am?", ["Where I am", "Where am I"]],
+    ["I want five coin.", ["five coin", "five coins"]], ["I can to carry them", ["can to carry", "can carry"]],
+    ["I no understand", ["I no understand", "I don't understand"]], ["What I doing here?", ["What I doing", "What am I doing"]],
+    ["Why I doing this?", ["Why I doing", "Why am I doing"]], ["Do he have a gun?", ["Do he have", "Does he have"]],
+    ["I don't remember nothing", ["don't remember nothing", "don't remember anything"]], ["because sacks is heavy", ["sacks is", "sacks are"]],
+    ["Are there a man inside?", ["Are there a", "Is there a"]], ["How much heavy", ["How much heavy", "How heavy"]], ["I dont know", ["dont", "don't"]],
+  ])("%s", (text, [quote, fix]) => {
+    const { corrected, issues } = findMistakes(text);
+    expect(corrected).toBeNull();
+    expect(issues[0]).toMatchObject({ quote, fix });
+  });
 
   it.each([
     "What am I doing here?", "Am I seeing things?", "I evening work", "I'm just looking.", "I like working.", "I bring food.",
     "I need nothing.", "Did he want money?", "Does she have a name?", "I don't know how much you pay.", "I know where I am.",
     "I lost my money.", "I want five coins.", "One coin more, please.", "Am I hungry? Yes.", "I didn't want this.", "He has a gun.",
-    "Let him go.", "I was coming home.", "Should I be sorry?", "I have two sacks.", "I am working hard.",
-  ])("leaves alone: %s", (text) => expect(findMistake(text).corrected).toBeNull());
+    "Let him go.", "I was coming home.", "Should I be sorry?", "I have two sacks.", "I am working hard.", "I'm like a brother to you.",
+    "This is a three coin job.", "I have a 5 years old son", "One of the sacks is moving.", "What is in the sacks is my business.",
+    "I want him to stay and he wants money", "When I am tired, I sleep.", "There are a lot of sacks.", "I want to help.",
+  ])("leaves alone: %s", (text) => expect(findMistakes(text).issues).toEqual([]));
 });

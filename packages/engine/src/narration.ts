@@ -1,4 +1,5 @@
 import type { CefrLevel, NarrateRequest, NarrateResponse } from "@rpg/contracts";
+import { NUMBERS } from "./localReader";
 import type { GameState, SceneCard, World } from "./types";
 
 export interface NarrationContext {
@@ -34,21 +35,26 @@ export function buildNarrateRequest(
 
 const MAX_BEATS = 6;
 const MAX_WORDS: Record<CefrLevel, number> = { A1: 60, A2: 80, B1: 110, B2: 150, C1: 200, C2: 240 };
-const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-  "eleven", "twelve"];
+const NUMBER = `(\\d+|${Object.keys(NUMBERS).join("|")})`;
+const PRICE = new RegExp(
+  `\\b${NUMBER}\\s+(?:more\\s+)?(?:silver\\s+)?(?:coins?|silver|pieces)\\b` +
+  `|\\b(?:pay|pay you|give you|offer|offer you|price is|make it|say)\\s+(?:a\\s+)?${NUMBER}\\b(?!\\s+(?:sacks?|minutes?|days?|hours?|times?|of|men|people|more\\s+(?!coins?|silver)))`, "gi");
 
-const COINS = /\b(\d+|NUMBERS)\s+(?:silver\s+)?(?:coins?|silver|pieces)\b/.source.replace("NUMBERS", NUMBER_WORDS.join("|"));
+const coinAmounts = (text: string) => [...text.matchAll(PRICE)].map((m) => {
+  const word = (m[1] ?? m[2]!).toLowerCase();
+  return NUMBERS[word] ?? Number(word);
+});
 
-function coinAmounts(text: string): number[] {
-  return [...text.matchAll(new RegExp(COINS, "gi"))].map((m) => {
-    const word = m[1]!.toLowerCase();
-    const index = NUMBER_WORDS.indexOf(word);
-    return index >= 0 ? index : Number(word);
-  });
+/** Finds a leak word also in its other forms. */
+const mentions = (text: string, word: string) => new RegExp(`\\b${word}(s|es|ren|e|ing)?\\b`, "i").test(text);
+const isDenied = (sentence: string) => /\?\W*$|\b(no|not|nothing|nobody|never)\b|n['’]t\b/i.test(sentence);
+
+/** A character may repeat a word the player used, but only to ask about it or to deny it. */
+function leaks(text: string, word: string, playerText: string): boolean {
+  const sentences = (text.match(/[^.!?…]+[.!?…]*/g) ?? []).filter((s) => mentions(s, word));
+  // "A child? No." denies in the sentence after it.
+  return sentences.length > 0 && (!mentions(playerText, word) || sentences.some((s) => !isDenied(s)));
 }
-
-/** Finds a leak word also in its plural form. */
-const mentions = (text: string, word: string) => new RegExp(`\\b${word}(s|es|ren)?\\b`, "i").test(text);
 
 /** Returns why a generated scene cannot be used, or null when it is fine. */
 export function findNarrationProblem(
@@ -69,12 +75,9 @@ export function findNarrationProblem(
   if (words > MAX_WORDS[level]) return `Too long: ${words} words. Use at most ${MAX_WORDS[level]}.`;
 
   const known = new Set(state.knowledge.player ?? []);
-  const everything = [text, ...response.hintStarters].join(" ");
+  const everything = [text, ...response.hintStarters].join(". ");
   for (const fact of world.facts) {
-    if (fact.secret && !known.has(fact.id) && fact.leakWords.some(
-      // A character may repeat a word the player used, for example to deny it.
-      (w) => mentions(everything, w) && !mentions(playerText ?? "", w),
-    )) {
+    if (fact.secret && !known.has(fact.id) && fact.leakWords.some((w) => leaks(everything, w, playerText ?? ""))) {
       // Naming the word here would hand the secret to the model.
       return "The scene hints at something the player must not know yet. Stay with the given outcome.";
     }
@@ -85,7 +88,7 @@ export function findNarrationProblem(
     const prices = coinAmounts(text);
     // The player's number may be repeated, but the last word on the price is the outcome's.
     const last = prices.at(-1);
-    const wrong = prices.find((n) => !allowed.has(n)) ?? (last !== undefined && !decided.includes(last) ? last : undefined);
+    const wrong = [...prices, ...coinAmounts(response.hintStarters.join(". "))].find((n) => !allowed.has(n)) ?? (last !== undefined && !decided.includes(last) ? last : undefined);
     if (wrong !== undefined) return `The price ${wrong} is not in the outcome. Use only the given numbers.`;
   }
   return null;

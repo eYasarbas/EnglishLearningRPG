@@ -1,7 +1,8 @@
 import { CefrLevel } from "@rpg/contracts";
 import type { UsageResponse } from "@rpg/contracts";
-import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import type { ScrollViewInstance, TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cleanAddress, explain, pair, ProxyFailure, usage } from "./proxy";
 import { TEXT_SIZES } from "./settings";
@@ -11,8 +12,10 @@ import { Button, Choices, Header } from "./ui";
 
 const usd = (value: number) => `$${value.toFixed(2)}`;
 
-export function SettingsScreen({ settings, onChange, onBack }: {
+export function SettingsScreen({ settings, unsaved, onChange, onBack }: {
   settings: Settings;
+  /** The last change could not be written to the phone. */
+  unsaved: boolean;
   onChange: (change: Partial<Settings>) => void;
   onBack: () => void;
 }) {
@@ -23,6 +26,14 @@ export function SettingsScreen({ settings, onChange, onBack }: {
   const [message, setMessage] = useState<string | null>(null);
   const [spent, setSpent] = useState<UsageResponse | null>(null);
 
+  const scroll = useRef<ScrollViewInstance>(null);
+  const codeInput = useRef<TextInputInstance>(null);
+  useEffect(() => {
+    // The connect button is the last thing on the page, and the keyboard would cover it.
+    const shown = Keyboard.addListener("keyboardDidShow", () => scroll.current?.scrollToEnd({ animated: true }));
+    return () => shown.remove();
+  }, []);
+
   const { proxy } = settings;
   useEffect(() => {
     setSpent(null);
@@ -32,6 +43,7 @@ export function SettingsScreen({ settings, onChange, onBack }: {
   }, [proxy]);
 
   const connect = async () => {
+    if (busy || !address.trim() || !code.trim()) return;
     const url = cleanAddress(address);
     if (!url) return setMessage("Adres https:// ile başlamalı.");
     setBusy(true);
@@ -51,7 +63,8 @@ export function SettingsScreen({ settings, onChange, onBack }: {
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.screen, { paddingTop: insets.top }]}>
       <Header title="Ayarlar" onBack={onBack} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
+      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
+        {unsaved && <Text style={styles.error} accessibilityLiveRegion="polite">Ayar telefona kaydedilemedi. Uygulama kapanınca eski hâline döner.</Text>}
         <View style={styles.group}>
           <Text style={styles.heading}>Yazı boyutu</Text>
           <Choices options={TEXT_SIZES} value={settings.textSize as (typeof TEXT_SIZES)[number]} label={String}
@@ -79,9 +92,11 @@ export function SettingsScreen({ settings, onChange, onBack }: {
             <>
               <Text style={styles.text}>Bağlı değilken hikâye A2 düzeyinde hazır metinlerle oynanır. Cevaplarını telefon basit kurallarla okur ve yalnızca sık yapılan birkaç hatayı düzeltir.</Text>
               <TextInput style={styles.input} value={address} onChangeText={setAddress} placeholder="https://…workers.dev"
-                placeholderTextColor={color.muted} accessibilityLabel="Sunucu adresi" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-              <TextInput style={styles.input} value={code} onChangeText={setCode} placeholder="Eşleştirme kodu"
-                placeholderTextColor={color.muted} accessibilityLabel="Eşleştirme kodu" autoCapitalize="none" autoCorrect={false} secureTextEntry />
+                placeholderTextColor={color.muted} accessibilityLabel="Sunucu adresi" autoCapitalize="none" autoCorrect={false} keyboardType="url"
+                returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => codeInput.current?.focus()} />
+              <TextInput ref={codeInput} style={styles.input} value={code} onChangeText={setCode} placeholder="Eşleştirme kodu"
+                placeholderTextColor={color.muted} accessibilityLabel="Eşleştirme kodu" autoCapitalize="none" autoCorrect={false} secureTextEntry
+                returnKeyType="go" onSubmitEditing={() => void connect()} />
               {message && <Text style={styles.error} accessibilityLiveRegion="polite">{message}</Text>}
               <Button label={busy ? "Bağlanıyor" : "Bağlan"} disabled={busy || !address.trim() || !code.trim()} onPress={() => void connect()} />
             </>

@@ -1,139 +1,270 @@
 import type { InterpretResponse } from "@rpg/contracts";
-import { findMistake } from "./localMistakes";
-import type { Topic } from "./types";
+import { findMistakes } from "./localMistakes";
+import type { Phrase, Topic } from "./types";
+
+export interface LocalScene {
+  topics: Topic[];
+  /** The price on the table, or null outside a negotiation. */
+  offer: number | null;
+  phrases: Phrase[];
+}
 
 /**
  * Reads simple answers without a model, so the game works before a proxy is set
- * up. When it is unsure it says so, and the character asks again: a wrong guess
- * is worse than a question.
+ * up. An answer ends a scene only when its parts agree. When they do not, the
+ * character asks again: a wrong guess is worse than a question.
  */
 export function readLocally(
-  text: string, scene: { topics: Topic[]; offer: number | null } = { topics: [], offer: null },
+  text: string, scene: LocalScene = { topics: [], offer: null, phrases: [] },
 ): InterpretResponse {
   const t = plain(text);
-  const has = (pattern: RegExp) => pattern.test(t);
-  const base = { offerAmount: null, argument: "none", tone: "neutral", topicId: null, inEnglish: true } as const;
-  const nothing = { meaningClear: true, corrected: null, issues: [] };
-
-  if (isTurkish(text, t)) return { ...base, inEnglish: false, intent: "other", confidence: "high", language: nothing };
-  if (!has(KNOWN) && !/^\W*\d+\W*$/.test(t) || /(\.\.\.|…)\s*$/.test(text)) {
-    return { ...base, intent: "other", confidence: "low", language: nothing };
-  }
-
-  const question = isQuestion(t);
-  const amount = readAmount(t, question, scene.offer);
-  const topicId = scene.topics.find((topic) => topic.pattern.test(t))?.id ?? null;
-  const rude = has(STRONG_INSULT) || (has(INSULT) && !has(/\bi am (not )?(a |an |so |just )?\w* ?(fool|stupid|idiot|liar|thief|ugly|pig)/));
-  const found: InterpretResponse = {
-    ...base, topicId, offerAmount: amount,
-    intent: readIntent(t, question, amount, topicId),
-    argument: "none",
-    tone: rude ? "rude" : has(/\b(please|sir|thank|thanks|sorry)\b/) ? "polite" : "neutral",
-    confidence: "medium",
-    language: findMistake(text),
+  const base: InterpretResponse = {
+    offerAmount: null, argument: "none", tone: "neutral", topicId: null, inEnglish: true, intent: "other", confidence: "low",
+    language: { meaningClear: true, corrected: null, issues: [] },
   };
-  if (!["ask", "leave", "threaten"].includes(found.intent)) found.argument = readArgument(t);
-  if (has(UNSURE) && !["ask", "leave"].includes(found.intent) && !topicId) found.confidence = "low";
+  const turkish = readTurkish(text, scene.phrases);
+  if (turkish) return { ...base, inEnglish: false, confidence: "high", language: { ...base.language, corrected: turkish.english } };
+
+  const topicId = scene.topics.find((topic) => topic.pattern.test(t) && !topic.unless?.test(t))?.id ?? null;
+  const rude = STRONG_INSULT.test(t) || (INSULT.test(t) && !/\bi am (not )?(a |an |so |just )?\w* ?(fool|stupid|idiot|liar|thief|ugly|pig)/.test(t));
+  const parts = splitAnswer(t);
+  const amount = scene.offer === null ? readAmount(t, 0) : readAmount(t, scene.offer);
+  const intent = readIntent(t, parts, amount, topicId, scene.offer !== null);
+  if (!intent) return base;
+  if (intent === "answer" && !topicId && !rude && !KNOWN.test(t)) return base;
+
+  const found: InterpretResponse = {
+    ...base, intent, topicId, offerAmount: amount, confidence: "medium",
+    tone: rude ? "rude" : /\b(please|sir|thank|thanks|sorry)\b/.test(t) ? "polite" : "neutral",
+    language: findMistakes(text),
+  };
+  if (!["ask", "leave", "threaten"].includes(intent)) found.argument = readArgument(t, topicId);
   return found;
 }
 
+/** An answer that stops in the middle, for example a hint sent without its second half. */
+export function isUnfinished(text: string, hintStarters: string[]): boolean {
+  if (/(\.\.\.|…)\s*$/.test(text)) return true;
+  const t = plain(text).replace(/[.,!? ]+$/, "");
+  return DANGLING.test(t) || hintStarters.some((h) => /(\.\.\.|…)\??$/.test(h) && plain(h).replace(/[.,!? ]+$/, "") === t);
+}
+const DANGLING = /\b(because|and|but|or|the|a|an|my|your|more because|looking for|i am going to|tell me about)$/;
+
 /** Lowercase, without contractions, with one space between words. Keeps . , ! ? */
 export function plain(text: string): string {
-  return text.toLowerCase()
+  return text.toLowerCase().replace(/i̇/g, "i").replace(/ı/g, "i")
     .replace(/[’‘`´]/g, "'")
-    .replace(/\bcan't\b|\bcannot\b/g, "can not").replace(/\bwon't\b/g, "will not").replace(/\bain't\b/g, "is not")
-    .replace(/n't\b/g, " not").replace(/\b(do|does|did|is|are|was|can|could|would|have)nt\b/g, "$1 not")
+    .replace(/\bcan't\b|\bcannot\b|\bcant\b/g, "can not").replace(/\bwon't\b|\bwont\b/g, "will not").replace(/\bain't\b/g, "is not")
+    .replace(/n't\b/g, " not").replace(/\b(do|does|did|is|are|was|could|would|have|has)nt\b/g, "$1 not")
     .replace(/'m\b/g, " am").replace(/'re\b/g, " are").replace(/'ll\b/g, " will").replace(/'ve\b/g, " have")
-    .replace(/'d\b/g, " would").replace(/\blet's\b/g, "let us").replace(/\b(it|that|what|where|who|how|there|he|she)'s\b/g, "$1 is")
-    .replace(/\bim\b/g, "i am").replace(/\bdont\b/g, "do not").replace(/\bgonna\b/g, "going to").replace(/\bwanna\b/g, "want to")
-    .replace(/[^a-z0-9.,!?']+/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/'d\b/g, " would").replace(/\blet's\b/g, "let us").replace(/\b(it|that|what|where|who|how|there|he|she|why|when)'s\b/g, "$1 is")
+    .replace(/\bim\b/g, "i am").replace(/\bgonna\b/g, "going to").replace(/\bwanna\b/g, "want to")
+    .replace(/\b(okay|okey|okk|okays)\b/g, "ok").replace(/\bye(s{2,}|ss)\b/g, "yes").replace(/\balright\b/g, "all right")
+    .replace(/\b(becouse|becaus|becuase|coz|cuz|'cause)\b/g, "because")
+    .replace(/[^a-z0-9.,!?']+/g, " ")
+    .replace(/(\d),(\d{3})\b/g, "$1$2").replace(/(\d)[.,]\d+/g, "$1").replace(/(\d)([a-z])/g, "$1 $2")
+    .replace(/\b(twenty|thirty|forty|fifty) (one|two|three|four|five|six|seven|eight|nine)\b/g,
+      (_, tens: string, ones: string) => String(NUMBERS[tens]! + NUMBERS[ones]!))
+    .replace(/\s+/g, " ").trim();
 }
 
-const TURKISH_WORDS = /\b(evet|hayir|tamam|nerede|neredeyim|nasil|neden|niye|kac|ne kadar|istiyorum|istemiyorum|anlamadim|bilmiyorum|merhaba|selam|lutfen|tesekkurler|cuval|cuvalda|gumus|calismak|kimsin|yardim|para|agir|yok|ben|sen|bir|icin|degil|cok)\b/;
-/** Words that no Turkish sentence has, so that a Turkish name in English is fine. */
-const ENGLISH_WORDS = /\b(i|you|the|is|are|am|my|and|want|what|where|who|how|name|yes|no|not|to|it|from|for)\b/;
-function isTurkish(text: string, t: string): boolean {
+// ------------------------------------------------------------------ Turkish
+
+const TURKISH_WORD = /^(evet|hayir|tamam|peki|olur|olmaz|nerede\w*|nasil\w*|neden|niye|kac|kadar|merhaba|selam|lutfen|tesekkur\w*|cuval\w*|gumus|calis\w*|kim|kimsin|kimdir|yardim|para\w*|agir\w*|yok|var|ben|sen|bana|sana|beni|seni|bir|icin|degil\w*|cok|daha|fazla|az|lazim|gerek|iyi|kotu|anlamadim|ariyorum|isterim|istemem|gelirim|gelmem|gitmem|neyse|ama|bu|su|ne|nedir|acim|yorgunum|hasta\w*|\w{2,}(iyorum|uyorum|iyorsun|uyorsun|iyor|uyor|acagim|ecegim|acaksin|eceksin|maz|mez|misin|musun|miyim|dim|sin))$/;
+const ENGLISH_WORD = /^(i|you|he|she|it|we|they|the|are|am|my|your|and|want|what|where|who|how|name|yes|no|not|to|from|for|work|job|money|coins?|sacks?|can|will|do|have|this|that|there|because|but|me|with|in|please)$/;
+
+/** Returns null for English. "english" is what the player could say instead, when that is known. */
+function readTurkish(text: string, phrases: Phrase[]): { english: string | null } | null {
   const folded = text.toLocaleLowerCase("tr").replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ı/g, "i")
-    .replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u");
-  return (/[çğışöü]/i.test(text.replace(/I/g, "")) || TURKISH_WORDS.test(folded)) && !ENGLISH_WORDS.test(t);
+    .replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u").replace(/[^a-z0-9]+/g, " ").trim();
+  const words = folded.split(" ");
+  const turkish = words.filter((w) => TURKISH_WORD.test(w)).length;
+  const english = words.filter((w) => ENGLISH_WORD.test(w)).length;
+  const letters = /[çğışöü]/i.test(text.replace(/[Iİ]/g, "")) && english === 0;
+  if (!letters && turkish <= english) return null;
+  return { english: phrases.find((p) => p.pattern.test(folded))?.english ?? null };
 }
 
-/** Common words. A text with none of them is noise, or beyond this reader. */
-const KNOWN = /\b(i|you|he|she|it|we|they|me|my|your|this|that|the|a|is|are|am|do|does|did|can|could|will|would|want|need|have|yes|yeah|yep|no|nope|not|ok|okay|sure|fine|deal|agreed|hello|hi|hey|let|us|shake|hands|look|see|there|here|in|on|my|friend|why|carry|what|where|who|why|when|how|which|help|please|thank|thanks|sorry|work|job|money|coin|coins|silver|sack|sacks|heavy|hard|food|hungry|go|come|leave|stop|bye|goodbye|good|bad|more|enough|because|to|for|of|course|right|fuck|idiot|stupid|liar|nothing|maybe|never|one|two|three|four|five|six|seven|eight|nine|ten|danger|dangerous|far|water|tired|cold|afraid|normandy|english|london|turkey)\b/;
+// ------------------------------------------------------- what the player does
 
-const UNSURE = /\b(not sure|maybe|perhaps|i do not know|think about it|let me think|(not|no) understand|no idea)\b/;
-const STRONG_INSULT = /\b(fuck\w*|bastard|asshole|bitch|son of a|shut up|go to hell|piss off)\b/;
-const INSULT = /\b(stupid|idiot|fool|ugly|liar|thief|pig|moron|dumb|smelly|crook)\b/;
-const VIOLENCE = "(kill|hurt|hit|stab|punch|shoot|beat|cut|fight|attack|destroy)";
-const THREAT = new RegExp(`\\bi (will|am going to|can|would|want to) ${VIOLENCE}\\b|\\b(or|and) i ${VIOLENCE}\\b|^${VIOLENCE} you\\b|\\bi have a (gun|knife|sword)\\b|\\byou (will|are going to) (die|be sorry|regret)\\b`);
-const LEAVE = /\b(good ?bye|bye|go away|leave me alone|i am leaving|i (will|want to|have to|must|am going to) (leave|go( away| home)?)([.,!]|$)|not interested|no,? thank|not looking for (a |any )?(work|job)|find (someone|somebody|another)|do it yourself)\b|\b(do|will|can|could) not (\w+ )?(want (this |that |the |your |any |to )?(work|job|do|go|come|carry|help|be)|need (this |the |your |a )?(work|job)|work|do (it|this|that)|come|carry|help|go|trust you|take (it|this|the job)|like (you|this))\b|\b(i am|am) not (going to|coming|working)\b|\bi no want (to )?(work|job|come|go)\b/;
-const MONEY = /\b(coins?|silver|money|pay|price|cheap|enough|fair|low|little)\b/;
-const REFUSE = /^(no|nope|never|no way|absolutely not|of course not)\b|\b(no deal|not (a |fair |good )?deal|(do|will|can|could|would) not (agree|accept|take|do|want)|not (ok|okay|fine|agreed|good)|i (refuse|disagree))\b/;
-const ACCEPT = /\b(yes|yeah|yep|yup|ok|okay|sure|deal|agreed?|of course|all right|alright|fine|let us (go|do|shake)|shake hands|why not|i (will|can|am ready to) (come|do|work|carry|help|take|go|start)|i accept|i (want|need|would like|am going|like) (to )?(work|do it|come|go with|a job|a work|the job|the work|this job|this work|job|carry)|i am (ready|coming|in|going to (work|come|help|carry|go))|looking for (a )?(work|job)|interested|i (follow|come|go) (with )?you)\b/;
-const BUT_MORE = /\bbut\b.*\b(more|money|pay|coins?|price|cheap|low|enough)\b/;
-const WANTS_MORE = /\b(more (money|coins|silver)|pay (me )?more|higher|raise|better (price|offer))\b/;
-const COMPLAINT = /\b(not|never|no) (\w+ )?(enough|fair|much|good)\b|\btoo (low|little|cheap|bad|few|small)\b|\bvery (low|little|cheap|few|small)\b|\b(unfair|cheap|low price|bad price|little money|deserve)\b/;
+const THEN = "(?:kill|hurt|hit|stab|punch|shoot|beat|cut|attack|fight|destroy)";
+const THREAT = new RegExp(`\\bi (?:will|am going to|can|would|want to|must)? ?${THEN} (?:you|him|your (?:face|head|throat|horse|neck))\\b(?! for)|^${THEN} you\\b|\\byou (?:will|are going to) (?:die|be sorry|regret)\\b|\\bor (?:you )?die\\b`);
+const STRONG_INSULT = /\b(fuck\w*|bastard|asshole|bitch|son of a|shut up|go to hell|piss off|damn you)\b/;
+const INSULT = /\b(stupid|idiot|fool|ugly|liar|thief|pig|moron|dumb|smelly|crook)\b(?! meat)/;
 
-function isQuestion(t: string): boolean {
-  if (/^((yes|no|ok|okay|and|but|so|well|hello|hi|hey|sorry|please|sir|stranger)[ ,.!]+)*(who|what|where|when|why|how|which|whose)\b/.test(t)) return true;
-  if (/(^|[.!?,] ?|\b(and|but|so) )(do|does|did|is|are|was|were|can|could|will|would|should|may|must|am|have|has) (i|you|he|she|it|we|they|there|this|that|these|those|the|one|your|my|some|any)\b/.test(t)) return true;
-  return t.includes("?");
-}
+const NOT = "(?!not\\b|never\\b|no\\b)";
+const JOB = "(?:a |an |any |some |this |that |the |your |new |good )*(?:job|work)";
+const DO_JOB = `(?:work|come|carry|start|try|do (?:it|this|that|anything|${JOB})|help you|go with you|take (?:it|this|${JOB})|${JOB})\\b(?! back)`;
+/** Agrees when it starts a sentence. */
+const YES = /^(yes|yeah|yep|yup|ok|sure|deal|agreed|of course|absolutely|definitely|certainly|gladly|hell yeah)\b(?! not\b)/;
+/** Agrees when it is the whole sentence. */
+const YES_ALONE = /^(?:(?:oh|well|hm|then|please|that|it|this|sir|and) )*(?:(?:is|sounds|is a|are|a|seems) )*(?:all right|fine|great|perfect|good|good idea|with pleasure|why not|no problem|deal|fair|fair enough|good price|good offer|interesting offer|k|i guess so|i think so|i (?:am )?agree|i (?:do )?accept(?: \w+){0,3}|i am in|count me in|i am|i do|i can|i will|i would)(?: (?:for|with|by) me| then| sir)*$/;
+const WISH_TO_WORK = [
+  new RegExp(`\\bi (?:${NOT}\\w+ )?(?:want|need|would like|would love|am want|would be happy|am happy|am ready|am going|must|have)(?: to(?: can)?) ${DO_JOB}`),
+  new RegExp(`\\bi (?:${NOT}\\w+ )?(?:want|need|would like|would love|am want)(?: go with you| come| ${JOB}\\b)`),
+  /\bi (?:(?:am|was) )?(?:look|looking|search|searching)(?: for)? (?:a |an |any |some |new )*(?:job|work)\b/,
+  new RegExp(`\\bi (?:will|can|shall|could|would|must) (?:${NOT}\\w+ )?${DO_JOB}`),
+  /\bi (?:will |can )?do anything\b|\bi would love to$|\bi am (?:ready|interested|coming)\b|\bi (?:am )?(?:come|coming|go|going|follow|following)(?: with)? you\b|\bi (?:came|am) here for (?:the )?(?:work|job)\b/,
+  /^(?:please |just |first )*(?:take me with|give me (?:a |the |some |this |your )*(?:job|work)|lead the way|show me the way|let us (?:go|do|start|shake|work|carry))\b|\bshake hands\b/,
+];
+const MAY_I = /^(?:please )?(?:can|may|could) i (?:come|go|work|help)(?: with| for)?(?: you)?$/;
+const PRICE_IS_GOOD = /\b(?:coins?|\d+|three|four|five|six|price|offer)(?: \w+){0,3} (?:is|are) (?:ok|good|fine|fair|enough)\b/;
 
-function readIntent(
-  t: string, question: boolean, amount: number | null, topicId: string | null,
-): InterpretResponse["intent"] {
-  const yes = /^(yes|yeah|yep|ok|okay|sure|deal|fine|all right|alright|of course)\b/.test(t);
-  if (!question && THREAT.test(t) && !/\bnot (\w+ )?(kill|hurt|hit|stab|fight|beat)\b/.test(t)) return "threaten";
-  if (amount !== null) return "offer";
-  if (question && !/^no\b/.test(t)) {
-    // "Yes. Where are we going?" is an answer and a question.
-    return yes && !BUT_MORE.test(t) && !COMPLAINT.test(t) ? "accept" : "ask";
+/** A refusal counts only when nothing but these words follows: "I can't carry six sacks" is not a refusal. */
+const REST = "(?: (?:to|work|works|come|go|do|carry|help|accept|take|have|it|this|that|them|these|the|your|a|an|any|with|for|you|him|job|offer|deal|sacks|anything|anywhere|today|now|here|anymore|more|at|all|sir|please|sorry|my|friend|man|trust|be))*$";
+const NO_WORK = [
+  new RegExp(`\\b(?:do|will|can|could|would|am) (?:not|no) (?:really |even )?(?:want|need|accept|take|work|come|go|do|help|carry|be|going to|coming|working)${REST}`),
+  new RegExp(`\\b(?:can|could) not trust you${REST}`),
+  new RegExp(`\\bi (?:not|no|never) (?:want|work|come|go|carry|accept)${REST}|^not want${REST}|^(?:sorry )?i (?:will|can|could|do|am|would) not$`),
+  /\bnot looking for (?:a |any |some )*(?:job|work)$|\bnot (?:really )?interested\b|\bnot like (?:this|the|your) (?:job|work|offer)\b/,
+  /\bi (?:already )?have (?:already )?(?:a |another )(?:job|work)$|\bi am busy\b/,
+  /\bgood ?bye\b|\bbye\b|\bsee you\b|\bleave me(?: alone)?$|\bgo away\b|\bstay away\b|\bthanks but no\b|\bforget it\b|\bnever mind\b|\bchanged? my mind\b|\bfind (?:someone|somebody|another)\b|\b(?:do it|carry (?:it|them)) yourself\b|\bi refuse\b|\bno way\b|\bhell no\b|\brather (?:not|die)\b|\bi disagree\b/,
+  /^(?:sorry |but )*not (?:today|now|really)\b|^no (?:thank|thanks)\b|\bno to the (?:work|job)\b|\bi (?:am |will |have to |want to |must |prefer to |am going to )(?:leave|leaving|stay here|staying here|go|go away)$/,
+];
+const NO = /^(?:no|nope|nah|never|absolutely not|of course not|not at all)(?: (?:sir|no|sorry|man|my friend|not))*$/;
+/** "No I am tired" is a no and a sentence. "No money" is not. */
+const NO_FIRST = /^(?:no|nope|nah) (?=(?:i|you|it|that|this|he|she|we|they|but|sorry|where|who|what|why|how|the|wait|please|let|give|because|my|your|can|do|are|is|am|\d+|two|three|four|five|six|seven|eight|nine|ten)\b)/;
+const LATER = /\b(not (today|now|yet)|tomorrow|later|next (week|time))\b/;
+
+const COMPLAINT = /\b(not|never|no) (\w+ ){0,2}(enough|fair|much|good|like (this|the|your) price)\b|\btoo (low|little|cheap|bad|few|small)\b|\bvery (low|little|cheap|few|small)\b|\b(unfair|cheap|low price|bad price|little money|deserve)\b/;
+const WANTS_MORE = /\b(more (money|coins?|silver)|(pay|give) (me )?more|higher|raise|better (price|offer)|(bit|little|much) more|want more|need more|double)\b|\bcoins? (per|each|every|for (each|every|one)) ?(sack)?\b|^(no )?more( please)?$|\bmore or i\b/;
+const PRICE_NO = /\bno to (?!the (work|job))|^to (the )?(price|money|coins?|\d+|three|four|five)\b|^(the|not the work the) (price|money|coins?)\b|\bnot the work\b|\bno deal\b|\bnot (a |fair |good |the )*(deal|ok|fine|agreed?|accept)\b|\bdo not want (for )?(\d+|three|four|five|money|coins?)\b|\bnot\b.* for (only |just )?(\d+|three|four|five|this (price|money))\b/;
+const NEEDS_SOMETHING = /\bi (really )?need (the |some |a )?(money|work|job)\b/;
+
+interface Part { text: string; question: boolean }
+
+/** One entry for each thing said, without a leading yes-no word that has a sentence behind it. */
+function splitAnswer(t: string): Part[] {
+  const parts: Part[] = [];
+  for (const sentence of t.match(/[^.!?,;]+[.!?,;]*/g) ?? []) {
+    const pieces = sentence.replace(/[.!?,;]+$/, "").trim().split(/ (?=but |because |so i |and i |then i )/);
+    pieces.forEach((piece, i) => {
+      let text = piece.replace(/^(and|so|but|then|well|oh) (?=\w)/, "");
+      if (NO_FIRST.test(text)) {
+        parts.push({ text: "no", question: false });
+        text = text.replace(NO_FIRST, "").replace(/^but /, "");
+      }
+      const asks = isQuestion(text) || (sentence.includes("?") && i === pieces.length - 1);
+      parts.push({ text, question: asks && text !== "why not" });
+    });
   }
-  // "I will not do it for three coins" is about the price, not about the work.
-  if (LEAVE.test(t)) return MONEY.test(t) && !/\bbye\b/.test(t) ? "refuse" : "leave";
-  if (REFUSE.test(t)) return "refuse";
-  if (UNSURE.test(t)) return "answer";
-  if (ACCEPT.test(t)) return BUT_MORE.test(t) || WANTS_MORE.test(t) || COMPLAINT.test(t) ? "offer" : "accept";
-  if (WANTS_MORE.test(t)) return "offer";
-  return topicId && /\b(tell|show|say|explain)\b/.test(t) ? "ask" : "answer";
+  return parts.filter((p) => p.text);
 }
 
-function readArgument(t: string): InterpretResponse["argument"] {
-  if (/\b(heavy|hard|difficult|tiring|long (way|day|road)|far|a lot of work|all day|strong|big sacks?)\b/.test(t)) return "effort";
-  if (/\b(danger|dangerous|risk|risky|guards?|police|illegal|strange|suspicious|secret)\b/.test(t)) return "risk";
-  if (/\b(hungry|starving|poor|sick|ill|no (money|home|food|house|family)|need (the |some |a )?(money|food|help|coins?)|(my|a) (family|child|children|wife|mother)|nothing to eat|homeless)\b/.test(t)) return "need";
-  if (/\b(friends?|trust me|help each other|good worker|work (hard|well|fast))\b/.test(t)) return "friendship";
-  return COMPLAINT.test(t) ? "fairness" : "none";
+function isQuestion(part: string): boolean {
+  return /^((yes|ok|hello|hi|hey|sorry|please|sir|stranger|first) )*(who|what|where|when|why|how|which|whose)\b(?! not$)/.test(part)
+    || /^((yes|ok|please|sorry|sir) )*(do|does|did|is|are|was|were|can|could|will|would|should|may|must|am|have|has) (i|you|he|she|it|we|they|there|this|that|these|those|the|one|your|my|some|any|somebody|someone|english)\b/.test(part)
+    || /^((yes|ok|please|first) )*(tell|show|explain)\b(?! me the way)/.test(part);
 }
 
-const NUMBERS: Record<string, number> = Object.fromEntries([
+/** null when the parts contradict each other. */
+function readIntent(
+  t: string, parts: Part[], amount: number | null, topicId: string | null, deal: boolean,
+): InterpretResponse["intent"] | null {
+  if (THREAT.test(t) && !/\bnot (\w+ )?(kill|hurt|hit|stab|fight|beat)\b/.test(t) && !parts.some((p) => p.question && THREAT.test(p.text))) return "threaten";
+
+  const statements = parts.filter((p) => !p.question).map((p) => p.text);
+  const question = parts.some((p) => p.question);
+  const no = statements.some((p) => NO.test(p));
+  const yesWord = parts.some((p) => YES.test(p.text)) || statements.some((p) => YES_ALONE.test(p) && !(deal ? p === "why not" : /^that is /.test(p)) && !(no && /^i (am|do|can|will|would)$/.test(p)));
+  if (/\byes and no\b|\bno and yes\b/.test(t)) return "answer";
+  const wish = statements.some((p) => WISH_TO_WORK.some((w) => w.test(p))) || (!deal && parts.some((p) => MAY_I.test(p.text)));
+  const yes = yesWord || wish || (deal && PRICE_IS_GOOD.test(t) && !COMPLAINT.test(t) && !question);
+  const noWork = /^no\W+(thank|thanks)\b/.test(t) || !/\bor i\b|\bif you\b/.test(t) && statements.some((p) => NO_WORK.some((w) => w.test(p)));
+  const wantsMore = WANTS_MORE.test(t) || statements.some((p) => WANTS_MORE.test(p));
+  const more = wantsMore || COMPLAINT.test(t);
+
+  if (deal) {
+    if (amount !== null) return "offer";
+    if (/^(to )?the (work|job)\W*$|^both\W*$/.test(t)) return "leave";
+    if (PRICE_NO.test(t)) return "refuse";
+    if (noWork) {
+      if (yes || more || NEEDS_SOMETHING.test(t)) return "refuse";
+      // "I don't want it" may still be about the price, so he asks which one it is.
+      return /\bnot (want|do|accept|take) (it|this|that)\W*$|\bi can not\W*$/.test(t) ? "refuse" : "leave";
+    }
+    if (no) return wantsMore ? "offer" : question ? "ask" : "refuse";
+    if (more) return question && !yes && !wantsMore ? "ask" : yes || wantsMore ? "offer" : "refuse";
+    const clean = YES.test(statements.at(-1) ?? "") || YES_ALONE.test(statements.at(-1) ?? "");
+    const condition = /\b(but|if|only|except|first|not|never|without|before|unless|until)\b|\b(\d+|one|two|three|four|five) sacks?\b|\bi can carry (?!them|it|these|the sacks)/.test(t);
+    if (yes && topicId !== "dont_understand" && (!condition || (clean && !question && statements.length > 1))) return "accept";
+    return question ? "ask" : "answer";
+  }
+
+  if (noWork) return yes || NEEDS_SOMETHING.test(t) ? null : "leave";
+  if (yes) {
+    if (LATER.test(t)) return null;
+    if (question && /\bbut\b/.test(t) && !wish) return "ask";
+    if (topicId === "dont_understand" && !wish) return "ask";
+    return amount !== null || (/\bbut\b/.test(t) && more) ? "offer" : "accept";
+  }
+  if (no && statements.every((p) => NO.test(p) || /^(thank you|thanks?|sorry)( \w+)?$/.test(p)) && !question) return "refuse";
+  if (question) return "ask";
+  if (amount !== null || wantsMore) return "offer";
+  if (no) return topicId || parts.some((p) => /^(wait|i am not |i have no |not )/.test(p.text)) ? "answer" : "refuse";
+  return "answer";
+}
+
+const ARGUMENTS: [InterpretResponse["argument"], RegExp][] = [
+  ["rival", /\banother \w+ (will |would |can )?(pay|pays|paid|give|gives|gave|offer|offers|offered)\b|\b(others|other (people|merchants|men)) (pay|give|offer)\b/],
+  ["risk", /\b(danger|dangerous|risk|risky|guards?|police|illegal|not safe|afraid|scared|thieves)\b/],
+  ["distance", /\b(far|long (way|road|walk|trip)|(way|road) is (very |so |too )?long|distance|kilomet\w+|miles?)\b/],
+  ["fairness", /\byou are rich\b|\byou have (a lot of|much|lots of) money\b/],
+  ["health", /\b(tired|sick|ill|hurts?|pain|weak|old|sleepy|cold|my (back|leg|arm|arms|hand|hands|head))\b/],
+  ["need", /\b(hungry|starving|poor|no (money|home|food|house|family|coat|job)|not have (\w+ )?(money|food|home|house|family)|need (to |the |some |a )?(money|food|help|coins?|eat|buy)|(my|a|have) (\w+ )?(family|child|children|kids|wife|mother|father|son|daughter)|nothing to eat|homeless|expensive|must eat|horse)\b/],
+  ["friendship", /\b(friends?|trust me|help each other)\b/],
+  ["skill", /\b(strong|fast|good worker|hard worker|best|work (hard|well|fast)|carry (two|three|anything|everything)|experience|careful)\b/],
+  ["effort", /\b(heavy|havy|hard|difficult|tiring|a lot|too many|too much|all day|big|six sacks|6 sacks|long time|alone|many hours)\b/],
+];
+
+function readArgument(t: string, topicId: string | null): InterpretResponse["argument"] {
+  const found = ARGUMENTS.find(([, pattern]) => pattern.test(t));
+  if (found) return found[0];
+  if (COMPLAINT.test(t)) return "fairness";
+  return /\bbecause \w+ \w+/.test(t) && !topicId ? "other" : "none";
+}
+
+/** Common words. An answer with none of them is noise, or beyond this reader. */
+const KNOWN = /\b(i|you|he|she|it|we|they|me|my|your|this|that|the|a|is|are|am|do|does|did|can|could|will|would|want|need|have|yes|no|not|ok|sure|fine|deal|hello|hi|hey|let|us|look|see|there|here|in|on|friend|why|carry|what|where|who|when|how|which|help|please|thank|thanks|sorry|work|job|money|coins?|silver|sacks?|heavy|hard|food|hungry|go|come|leave|stop|good|bad|more|enough|because|to|for|of|right|nothing|maybe|never|danger|dangerous|far|water|tired|cold|afraid|normandy|english|run|wait|pardon|excuse|god|really|whatever|perhaps)\b/;
+
+// ------------------------------------------------------------------- amounts
+
+export const NUMBERS: Record<string, number> = Object.fromEntries([
   "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
   "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
 ].map((word, i) => [word, i]));
-Object.assign(NUMBERS, { thirty: 30, fifty: 50, hundred: 100, thousand: 1000 });
-const NUMBER = `(\\d{1,6}|${Object.keys(NUMBERS).join("|")})`;
-const COIN = "(?:silver )?(?:coins?|silver|pieces?)";
-const WISH = "(?:want|give me|give|pay me|pay|for|about|least|offer|say|make it|need|take|then|be|is|cost|price is)";
-const NOT_COINS = "(?! ?(?:sacks?|barrels?|days?|hours?|minutes?|people|men|man|times?|years?|km|miles?|of|question|questions|thing|things|more thing|hand|hands|or two))";
+Object.assign(NUMBERS, { thirty: 30, forty: 40, fifty: 50, hundred: 100, thousand: 1000 });
+const NUMBER = `(\\d{1,9}|${Object.keys(NUMBERS).join("|")})`;
+const COIN = "(?:silver |gold )?(?:coins?|silvers?|golds?|pieces?)";
+const WISH = "(?:want|give me|give|pay me|pay|for|about|least|offer|say|said|make it|need|take|then|be|is|cost|get|have|between \\w+ and)";
+const NOT_COINS = "(?! ?(?:sacks?|barrels?|days?|hours?|minutes?|people|men|man|times?|years?|km|miles?|of|question|questions|thing|things|more|hands?|or two|child|children|kids|meals?|kilos?|horses?|to|who|person|animal))";
+/** An amount next to one of these is rejected, already owned, his own words, or only a part of the pay. */
+const NOT_A_WISH = /\b(not|no|never|too|only|just|cheap|unfair|already|you said|your offer|your price|(?<!(?:can|may|could) )i have|i had|^to|per|each|every|for (one|a|3|three) sacks?|now|first|later|after|before|half)\b/;
+const ASKS_FOR = /\b(can|could|will|would|may) (you|i|we)\b|\bi can have\b|\b(how|what) about\b|\bwhat if\b|\bis .* (ok|possible|fair)\b/;
 
 /** The price the player asks for. Other numbers, questions about a price and rejected prices are ignored. */
-function readAmount(t: string, question: boolean, offer: number | null): number | null {
-  if (question && !/\b(can|could|will|would) you (please )?(pay|give|make|do)\b|\b(how|what) about\b|\bis .* (ok|okay|possible|fair)\b/.test(t)) return null;
+function readAmount(t: string, offer: number): number | null {
   let wish: number | null = null;
   // "Three coins is not enough, I want five": each part is read on its own.
-  for (const part of t.split(/[.!?,;]| but | because | so | and /)) {
-    const rejected = /\b(not|no|never|too|only|just|cheap|unfair)\b/.test(part);
-    const more = new RegExp(`\\b${NUMBER} more(?: ${COIN})?\\b(?! ?(?:question|thing|sack|day|time|hour))|\\b${NUMBER} ${COIN} more\\b`).exec(part);
-    if (more && !rejected) {
-      wish = (offer ?? 0) + value(more[1] ?? more[2]!);
-      continue;
+  for (const sentence of t.match(/[^.!?,;]+[.!?,;]*/g) ?? []) {
+    for (const part of sentence.split(/ but | because | so | and (?!\w+ coins)| (?=i (?:want|need|will|am)\b)/)) {
+      const text = part.replace(/[.!?,;]/g, "").trim().replace(/^(no(?! to\b)|ok|yes|then|maybe|please|deal) (?=\S)/, "");
+      const lowest = new RegExp(`\\b(?:not|no)\\b.*\\bless than ${NUMBER}\\b`).exec(text)
+        ?? new RegExp(`\\bif you (?:do )?not (?:pay|give)(?: me)? ${NUMBER}\\b`).exec(text);
+      if (lowest) { wish = value(lowest[1]!); continue; }
+      if (NOT_A_WISH.test(text)) continue;
+      const bare = new RegExp(`^(?:at least )?${NUMBER}(?: ${COIN})?(?: please| (?:is|are) (?:better|good|ok|fair|fine))?$`).exec(text);
+      const asking = sentence.includes("?") || /^(can|could|will|would|may|how|what|why|when|is|are|do)\b/.test(text);
+      if (asking && !bare && !ASKS_FOR.test(text)) continue;
+      const more = new RegExp(`\\b${NUMBER} more(?: ${COIN})?\\b(?! ?(?:question|thing|sack|day|time|hour))|\\b${NUMBER} ${COIN} more\\b`).exec(text);
+      if (more) { wish = offer + value(more[1] ?? more[2]!); continue; }
+      if (/\bdouble\b/.test(text)) { wish = offer * 2; continue; }
+      const direct = bare
+        ?? new RegExp(`\\b${NUMBER} ${COIN}\\b`).exec(text)
+        ?? new RegExp(`\\b${WISH} (?:a |me )?${NUMBER}\\b${NOT_COINS}`).exec(text);
+      // "3 coins?" repeats what he said.
+      if (direct && !(asking && value(direct[1]!) <= offer)) wish = value(direct[1]!);
     }
-    if (rejected) continue;
-    const direct = new RegExp(`\\b${NUMBER} ${COIN}\\b`).exec(part)
-      ?? new RegExp(`\\b${WISH} (?:a |me )?${NUMBER}\\b${NOT_COINS}`).exec(part)
-      ?? new RegExp(`^ ?(?:ok |okay |yes |no |maybe |at least )?${NUMBER}(?: please)? ?$`).exec(part);
-    if (direct) wish = value(direct[1]!);
   }
   return wish;
 }

@@ -13,10 +13,11 @@ function random(seed: number) {
 }
 
 const INTENTS = ["ask", "answer", "offer", "accept", "refuse", "threaten", "lie", "leave", "other"] as const;
-const ARGUMENTS = ["effort", "risk", "fairness", "need", "friendship", "none"] as const;
+const ARGUMENTS = ["effort", "distance", "health", "risk", "fairness", "need", "skill", "friendship", "rival", "other", "none"] as const;
 
 function randomAction(card: SceneCard, r: ReturnType<typeof random>): PlayerAction {
   if (card.interaction === "document") return { kind: "tap_line", lineId: r.pick(card.document.lines).id };
+  if (r.pick([true, false, false, false, false, false])) return { kind: "unfinished" };
   const answer: Partial<InterpretResponse> = {
     intent: r.pick(INTENTS), argument: r.pick(ARGUMENTS), tone: r.pick(["polite", "neutral", "neutral", "rude"]),
     offerAmount: r.pick([null, null, -3, 0, 2, 4.5, 5, 7, 1000]),
@@ -37,7 +38,9 @@ describe.each(Object.values(worlds))("1,000 random games in $id", (world) => {
         state = applyEvents(state, [{ type: "scene_started", cardId: card.id }, ...(pickOpening(state, card).events ?? [])]);
         let turns = 0;
         while (state.scene) {
-          state = applyEvents(state, resolve(world, state, card, randomAction(card, r)).events);
+          const result = resolve(world, state, card, randomAction(card, r));
+          expect(JSON.stringify(result), `game ${game}`).not.toContain("{offer}");
+          state = applyEvents(state, result.events);
           expect(++turns, `game ${game} is stuck in ${card.id}`).toBeLessThan(200);
           expect(state.money).toBeGreaterThanOrEqual(0);
         }

@@ -2,6 +2,7 @@ import { openStore } from "@rpg/engine";
 import type { Store } from "@rpg/engine";
 import * as SecureStore from "expo-secure-store";
 import { openDatabaseAsync } from "expo-sqlite";
+import KeyValue from "expo-sqlite/kv-store";
 
 let store: Promise<Store> | null = null;
 
@@ -24,6 +25,10 @@ async function open(): Promise<Store> {
     transaction: (work) => db.withTransactionAsync(work),
   });
 }
+
+/** Small things that are not part of the game, such as a half-typed answer. Losing one is no harm. */
+export const readNote = (key: string): string | null => { try { return KeyValue.getItemSync(key); } catch { return null; } };
+export const writeNote = (key: string, value: string): void => { void KeyValue.setItemAsync(key, value).catch(() => undefined); };
 
 export const readSecret = (key: string) => SecureStore.getItemAsync(key);
 export const writeSecret = (key: string, value: string) => SecureStore.setItemAsync(key, value);

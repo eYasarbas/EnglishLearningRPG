@@ -18,7 +18,12 @@ export interface ModelAnswer<T> {
 }
 
 /** The provider answered with an error before writing anything, so nothing was billed. */
-export class NotBilled extends Error {}
+export class NotBilled extends Error {
+  constructor(readonly status: number) {
+    super();
+    this.name = `NotBilled_${status}`;
+  }
+}
 
 /** One method per provider. A second provider only has to implement this. */
 export interface ModelProvider {
@@ -40,7 +45,7 @@ export function anthropicProvider(options: { apiKey: string; baseURL?: string })
         output_config: { effort: "low", format: zodOutputFormat(schema) },
       }).catch((error: unknown) => {
         // A timeout has no status, and may still be billed.
-        if (error instanceof Anthropic.APIError && error.status) throw new NotBilled(error.name);
+        if (error instanceof Anthropic.APIError && error.status) throw new NotBilled(error.status);
         throw error;
       });
       const u = message.usage;

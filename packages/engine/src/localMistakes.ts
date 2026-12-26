@@ -8,8 +8,8 @@ interface Pattern {
   noteTr: string;
 }
 
-/** A helper verb before the subject makes "Am I looking...?" and "Did he want...?" correct. */
-const NO_HELPER = "(?<!\\b(?:am|is|are|was|were|do|does|did|can|could|will|would|should|may|might|must|have|has|had|let|make|if)\\s)";
+/** A helper verb or a question word before the subject changes the right form: "Am I looking...?", "What am I doing?" */
+const NO_HELPER = "(?<!\\b(?:am|is|are|was|were|do|does|did|can|could|will|would|should|may|might|must|have|has|had|let|make|if|and|when|what|why|where|who|how|only)\\s)";
 const ING = "looking|working|going|coming|trying|asking|waiting|carrying|feeling|talking|joking|leaving|thinking|doing|living|running|standing|sleeping|freezing|starving|dying|kidding|lying|sitting|walking|listening|getting|telling|speaking|searching";
 const BASE: Record<string, string> = {
   wanted: "want", went: "go", saw: "see", knew: "know", said: "say", asked: "ask", took: "take", came: "come",
@@ -19,75 +19,107 @@ const S_FORM: Record<string, string> = {
   have: "has", want: "wants", need: "needs", like: "likes", look: "looks", know: "knows", say: "says", go: "goes",
   work: "works", live: "lives", come: "comes", "don't": "doesn't",
 };
+const SHORT: Record<string, string> = {
+  dont: "don't", doesnt: "doesn't", didnt: "didn't", isnt: "isn't", arent: "aren't", wasnt: "wasn't", im: "I'm", cant: "can't", couldnt: "couldn't",
+};
 const re = (source: string) => new RegExp(source, "i");
 const list = (words: Record<string, string>) => Object.keys(words).join("|");
+const lower = (s: string | undefined) => (s ?? "").toLowerCase();
 
 /** Only mistakes that are wrong in every sentence they can appear in. Silence is better than a false correction. */
 const PATTERNS: Pattern[] = [
+  {
+    find: re(`\\b(what|why|where|who|how)\\s+I(?:['’]?m|\\s+am)?\\s+(${ING})\\b(?=[^.!?]*\\?|\\s+here\\s*$|\\s*$)`),
+    fix: (m) => `${m[1]} am I ${m[2]}`, topicId: "question_words", noteTr: "Soruda am özneden önce gelir.",
+  },
   {
     find: re(`${NO_HELPER}\\bI\\s+((?:just|really|only|still)\\s+)?(${ING})\\b`),
     fix: (m) => `I'm ${m[1] ?? ""}${m[2]}`, topicId: "present_continuous", noteTr: "Şu an yapılan işte -ing öncesinde am gerekir.",
   },
   {
-    find: /\bI(?:'m|\s+am)\s+(want|need|agree|like|know|have|understand)\b/i,
-    fix: (m) => `I ${m[1]!.toLowerCase()}`, topicId: "present_simple", noteTr: "Bu fiil am almadan kullanılır.",
+    find: /(?<!\b(?:what|how|who)\s)\bI(?:['’]m|\s+am)\s+(want|need|agree|know|have|understand)\b/i,
+    fix: (m) => `I ${lower(m[1])}`, topicId: "present_simple", noteTr: "Bu fiil am almadan kullanılır.",
   },
   {
-    find: /\bI\s+have\s+(\d+|[a-z]+(?:-[a-z]+)?)\s+years?\s+old\b/i,
+    find: /\bI\s+have\s+(\d+|[a-z]+(?:-[a-z]+)?)\s+years?\s+old\b(?=\s*(?:[.,!?]|$|and\b|but\b))/i,
     fix: (m) => `I'm ${m[1]} years old`, topicId: "to_be", noteTr: "Yaş, have ile değil am ile söylenir.",
   },
   {
-    find: re(`\\b(did\\s+not|didn['’]t)\\s+(${list(BASE)})\\b`),
-    fix: (m) => `${m[1]} ${BASE[m[2]!.toLowerCase()]}`, topicId: "past_simple", noteTr: "Didn't geçmişi anlatır, fiil yalın kalır.",
+    find: re(`\\b(did\\s+not|didn['’]?t)\\s+(${list(BASE)})\\b`),
+    fix: (m) => `${m[1]} ${BASE[lower(m[2])]}`, topicId: "past_simple", noteTr: "Didn't geçmişi anlatır, fiil yalın kalır.",
   },
   {
-    find: re(`(?<!\\b(?:does|did|can|could|will|would|should|may|might|must|let|make|if|and|or|that)\\s)\\b(he|she)\\s+(${list(S_FORM)})\\b`),
-    fix: (m) => `${m[1]} ${S_FORM[m[2]!.toLowerCase()]}`, topicId: "present_simple", noteTr: "He ve she ile fiile -s gelir.",
+    find: /(?<!\b(?:who|what|that|and|or)\s)\bdo\s+(he|she|it)\s+(have|want|need|know|like|go|come|work|live|move)\b/i,
+    fix: (m) => `does ${lower(m[1])} ${lower(m[2])}`, topicId: "present_simple", noteTr: "He, she ve it ile soruda does kullanılır.",
+  },
+  {
+    find: re(`(?<=^|[.!?,]\\s*|\\bbecause\\s)(he|she)\\s+(${list(S_FORM)})\\b`),
+    fix: (m) => `${lower(m[1])} ${S_FORM[lower(m[2])]}`, topicId: "present_simple", noteTr: "He ve she ile fiile -s gelir.",
   },
   {
     find: re(`${NO_HELPER}\\bI\\s+((?:very|so|really)\\s+)?(hungry|tired|sick|afraid|sorry|ready)\\b`),
     fix: (m) => `I'm ${m[1] ?? ""}${m[2]}`, topicId: "to_be", noteTr: "Sıfattan önce am gerekir.",
   },
   {
-    find: /(?<=^|[.!?]\s*)how\s+much\s+you\s+(pay|give|want)\b/i,
-    fix: (m) => `How much do you ${m[1]!.toLowerCase()}`, topicId: "question_words", noteTr: "Soruda özneden önce do gelir.",
+    find: /(?<=^|[.!?]\s*)how\s+(?:much|many)\s+(money\s+)?you\s+(will\s+)?(pay|give|want)\b/i,
+    fix: (m) => `how much ${lower(m[1])}${m[2] ? "will" : "do"} you ${lower(m[3])}`, topicId: "question_words", noteTr: "Soruda özneden önce do ya da will gelir.",
   },
   {
-    find: /(?<=^|[.!?]\s*)where\s+I\s+am\s*(?=\?|$)/i, fix: () => "Where am I", topicId: "question_words", noteTr: "Soruda am özneden önce gelir.",
+    find: /(?<=^|[.!?]\s*)where\s+I\s+am\s*(?=\?|$)/i, fix: () => "where am I", topicId: "question_words", noteTr: "Soruda am özneden önce gelir.",
   },
+  { find: /\bhow\s+(?:much|many)\s+(heavy|far|big|long)\b/i, fix: (m) => `how ${lower(m[1])}`, topicId: "question_words", noteTr: "Sıfat doğrudan how ile sorulur." },
   { find: /\bhow\s+many\s+money\b/i, fix: () => "how much money", topicId: "question_words", noteTr: "Money sayılmaz, how much ile sorulur." },
   {
     find: /\bI\s+no\s+(want|understand|know|like|have)\b/i,
-    fix: (m) => `I don't ${m[1]!.toLowerCase()}`, topicId: "present_simple", noteTr: "Olumsuzda fiilden önce don't gelir.",
+    fix: (m) => `I don't ${lower(m[1])}`, topicId: "present_simple", noteTr: "Olumsuzda fiilden önce don't gelir.",
   },
   {
-    find: /\b(can|must|will|should)\s+to\s+(carry|do|work|help|go|come|take|pay|give|see|be)\b/i,
-    fix: (m) => `${m[1]} ${m[2]}`, topicId: "must_have_to", noteTr: "Can, must ve will'den sonra to gelmez.",
+    find: /\b(don['’]?t|do\s+not|didn['’]?t|did\s+not|can['’]?t|cannot)\s+(remember|know|see|have|want|hear|need|understand|say|do)\s+nothing\b/i,
+    fix: (m) => `${SHORT[lower(m[1])] ?? lower(m[1])} ${lower(m[2])} anything`, topicId: "present_simple", noteTr: "Fiil olumsuzsa nothing yerine anything gelir.",
   },
   {
-    find: /\b(two|three|four|five|six|seven|eight|nine|ten|[2-9]|\d{2,})\s+(silver\s+)?(coin|sack)\b/i,
+    find: /(?<!\bto\s)\b(can|must|will|should)\s+to\s+(carry|do|work|help|go|come|take|pay|give|see|be)\b/i,
+    fix: (m) => `${lower(m[1])} ${lower(m[2])}`, topicId: "must_have_to", noteTr: "Can, must, will ve should'dan sonra to gelmez.",
+  },
+  {
+    find: /\b(?:are\s+there\s+an?|there\s+are\s+an?)\s+(?!lot\b|few\b|couple\b|number\b|hundred\b|thousand\b)/i,
+    fix: (m) => `${/^are/i.test(m[0]) ? "is there" : "there is"} ${/an\s+$/i.test(m[0]) ? "an " : "a "}`, topicId: "there_is", noteTr: "Tek bir şey için is kullanılır.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*|\b(?:because|becouse|becaus|becuase|and|but)\s+)((?:the|these|those|your)\s+)?(sacks|coins)\s+is\b/i,
+    fix: (m) => `${lower(m[1])}${lower(m[2])} are`, topicId: "to_be", noteTr: "Çoğul isimle are kullanılır.",
+  },
+  {
+    find: /\b(two|three|four|five|six|seven|eight|nine|ten|[2-9]|\d{2,})\s+(silver\s+)?(coin|sack)\b(?=\s*(?:[.,!?]|$)|\s+(?:for|because|becouse|becaus|becuase|and|or|please|is|are|now|more|to|but|if|per|each|in|from|not)\b)/i,
     fix: (m) => `${m[1]} ${m[2] ?? ""}${m[3]}s`, topicId: null, noteTr: "Birden çok şeyde -s gerekir.",
+  },
+  {
+    find: re(`\\b(${list(SHORT)})\\b`), fix: (m) => SHORT[lower(m[1])]!, topicId: null, noteTr: "Kısaltmada kesme işareti gerekir.",
   },
 ];
 
-/** Reports at most one mistake, the first that is certain. */
-export function findMistake(text: string): Language {
+const MOST = 2;
+
+/**
+ * Reports the first certain mistakes, each with its own small correction. The
+ * whole sentence is never repeated, because this reader cannot tell whether the
+ * rest of it is right.
+ */
+export function findMistakes(text: string): Language {
+  const issues: Language["issues"] = [];
+  const taken: [number, number][] = [];
   for (const pattern of PATTERNS) {
     const match = pattern.find.exec(text);
-    if (!match) continue;
-    const fix = match.index === 0 ? capital(pattern.fix(match)) : pattern.fix(match);
-    return {
-      meaningClear: true,
-      corrected: tidy(text.slice(0, match.index) + fix + text.slice(match.index + match[0].length)),
-      issues: [{ quote: match[0], fix, topicId: pattern.topicId, severity: "grammar", noteTr: pattern.noteTr }],
-    };
+    if (!match || issues.length === MOST) continue;
+    const end = match.index + match[0].length;
+    if (taken.some(([from, to]) => match.index < to && end > from)) continue;
+    taken.push([match.index, end]);
+    const starts = /(^|[.!?]\s*)$/.test(text.slice(0, match.index));
+    const fix = pattern.fix(match).trim();
+    issues.push({
+      quote: match[0].trim(), fix: starts ? fix.charAt(0).toUpperCase() + fix.slice(1) : fix,
+      topicId: pattern.topicId, severity: "grammar", noteTr: pattern.noteTr,
+    });
   }
-  return { meaningClear: true, corrected: null, issues: [] };
-}
-
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-function tidy(sentence: string): string {
-  const s = capital(sentence.trim().replace(/\bi\b(?=\s|'|’)/g, "I").replace(/^(yes|no)\s+(?=I\b)/i, "$1, "));
-  return /[.!?…]$/.test(s) ? s : `${s}.`;
+  return { meaningClear: true, corrected: null, issues };
 }

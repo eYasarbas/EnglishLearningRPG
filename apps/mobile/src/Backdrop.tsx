@@ -5,7 +5,19 @@ import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
 
 /** Placeholder art. Real backgrounds and portraits replace this file in Phase 2. */
+const MARKET = (
+  <>
+    <Rect width={360} height={420} fill="#5C5C66" />
+    <Path d="M0 120 L70 62 L140 120 V320 H0Z" fill="#3B3431" />
+    <Rect x={30} y={170} width={34} height={42} fill="#C99A4B" opacity={0.8} />
+    <Path d="M226 100 L300 46 L360 92 V320 H226Z" fill="#453C36" />
+    <Path d="M170 210 V84 L184 58 L198 84 V210Z" fill="#4C4A50" />
+    <Rect y={300} width={360} height={120} fill="#4A4035" />
+  </>
+);
+
 const SCENES: Record<string, ReactElement> = {
+  village_market_empty: MARKET,
   village_road: (
     <>
       <Rect width={360} height={420} fill="#4A5468" />
@@ -20,12 +32,7 @@ const SCENES: Record<string, ReactElement> = {
   ),
   village_market: (
     <>
-      <Rect width={360} height={420} fill="#5C5C66" />
-      <Path d="M0 120 L70 62 L140 120 V320 H0Z" fill="#3B3431" />
-      <Rect x={30} y={170} width={34} height={42} fill="#C99A4B" opacity={0.8} />
-      <Path d="M226 100 L300 46 L360 92 V320 H226Z" fill="#453C36" />
-      <Path d="M170 210 V84 L184 58 L198 84 V210Z" fill="#4C4A50" />
-      <Rect y={300} width={360} height={120} fill="#4A4035" />
+      {MARKET}
       {[30, 68, 106, 240, 280, 320].map((x, i) => (
         <G key={x}>
           <Ellipse cx={x} cy={322 - (i % 2) * 6} rx={24} ry={30} fill={i === 4 ? "#A58A60" : "#8F7752"} />

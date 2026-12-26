@@ -2,7 +2,7 @@ import type {
   Beat, CefrLevel, InterpretRequest, InterpretResponse, NarrateRequest, NarrateResponse,
 } from "@rpg/contracts";
 import { buildNarrateRequest, findNarrationProblem } from "./narration";
-import { readLocally } from "./localReader";
+import { isUnfinished, readLocally } from "./localReader";
 import { resolve } from "./resolve";
 import type { PlayerAction } from "./resolve";
 import { pickNextCard, pickOpening } from "./selector";
@@ -39,10 +39,10 @@ export interface Store {
   saveBeats(turn: Turn): Promise<void>;
 }
 
-/** Talks to the models through the proxy. Throws when it cannot. */
+/** Talks to the models through the proxy. Throws when it cannot, and when the signal stops it. */
 export interface Performer {
-  interpret(request: InterpretRequest): Promise<InterpretResponse>;
-  narrate(request: NarrateRequest): Promise<NarrateResponse>;
+  interpret(request: InterpretRequest, signal: AbortSignal): Promise<InterpretResponse>;
+  narrate(request: NarrateRequest, signal: AbortSignal): Promise<NarrateResponse>;
 }
 
 export interface SessionOptions {
@@ -57,7 +57,7 @@ export interface SessionOptions {
 
 export class GameSession {
   private running: Promise<unknown> | null = null;
-  private closed = false;
+  private readonly stop = new AbortController();
   /** Kept so that sending the same text again repeats the same request instead of paying twice. */
   private question: { text: string; requestId: string } | null = null;
 
@@ -103,7 +103,7 @@ export class GameSession {
   }
   /** A closed session writes nothing more. Call it before starting over. */
   async close(): Promise<void> {
-    this.closed = true;
+    this.stop.abort();
     await this.idle();
   }
   /** Takes over new settings between turns. */
@@ -138,15 +138,24 @@ export class GameSession {
       const performer = mode === "offline" ? null : this.options.performer;
       const playerText = text.trim();
       const topics = "topics" in card ? card.topics : [];
+      if (isUnfinished(playerText, this.log.at(-1)?.hintStarters ?? [])) {
+        return this.act(card, { kind: "unfinished" }, playerText, null, mode);
+      }
       if (this.question?.text !== playerText) this.question = { text: playerText, requestId: newId() };
       const reading = performer
         ? await performer.interpret({
             requestId: this.question.requestId, worldId: world.id, situation: card.situation,
-            lastLine: this.recentLines().at(-1) ?? "", playerText, grammarTopicIds,
+            lastLine: this.recentLines().at(-1) ?? "", currentOffer: this.currentOffer, playerText, grammarTopicIds,
             topics: topics.map(({ id, hint }) => ({ id, hint })),
-          })
-        : readLocally(playerText, { topics, offer: this.currentOffer });
-      const turn = await this.act(card, { kind: "say", reading }, playerText, reading.language, mode);
+          }, this.stop.signal)
+        : readLocally(playerText, { topics, offer: this.currentOffer, phrases: world.phrases });
+      const language = {
+        ...reading.language,
+        // Later lessons build on these, so a mistake the player never made is dropped.
+        issues: reading.language.issues.filter((i) => playerText.includes(i.quote) && i.quote !== i.fix)
+          .map((i) => ({ ...i, topicId: !performer || grammarTopicIds.includes(i.topicId ?? "") ? i.topicId : null })),
+      };
+      const turn = await this.act(card, { kind: "say", reading }, playerText, language, mode);
       this.question = null;
       return turn;
     });
@@ -192,7 +201,7 @@ export class GameSession {
   }
 
   private async commit(turn: Turn, events: GameEvent[], mode: "normal" | "offline" = "normal"): Promise<Turn> {
-    if (this.closed) throw new RuleError("the session is closed");
+    if (this.stop.signal.aborted) throw new RuleError("the session is closed");
     const next = applyEvents(this.current, events);
     await this.options.store.commitTurn(this.campaignId, this.log.length + 1, turn, events, next);
     this.current = next;
@@ -204,29 +213,32 @@ export class GameSession {
   private async tell(turn: Turn, mode: "normal" | "offline" = "normal"): Promise<Turn> {
     const { world, level, store } = this.options;
     const card = this.find(turn.cardId);
-    const performer = card && mode === "normal" ? this.options.performer : null;
+    // The text about a chosen line is already exact, so no model is paid to say it again.
+    const performer = card && mode === "normal" && !turn.tappedLineId ? this.options.performer : null;
     let told: NarrateResponse | null = null;
     let problem: string | null = null;
-    for (let attempt = 0; card && performer && !told && !this.closed && attempt < 2; attempt++) {
+    for (let attempt = 0; card && performer && !told && !this.stop.signal.aborted && attempt < 2; attempt++) {
       try {
         const answer = await performer.narrate(buildNarrateRequest(world, this.current, card, {
           requestId: `${turn.id}:${attempt}`, level, outcome: turn.outcome, previousProblem: problem,
           recentLines: this.recentLines(), playerText: turn.playerText,
-        }));
+        }), this.stop.signal);
         problem = findNarrationProblem(world, this.current, card, turn.outcome, turn.playerText, level, answer);
         if (!problem) told = answer;
       } catch {
         break; // Offline, over budget or refused: the authored text takes over.
       }
     }
+    // When he only asks again, the hints of the open question still fit.
+    const before = this.log.filter((t) => t.id !== turn.id && t.cardId === turn.cardId).at(-1)?.hintStarters ?? [];
     const finished: Turn = {
       ...turn,
       beats: told?.beats ?? turn.fallback.beats,
-      hintStarters: (told?.hintStarters ?? turn.fallback.hintStarters ?? []).slice(0, 3),
+      hintStarters: (told?.hintStarters ?? turn.fallback.hintStarters ?? before).slice(0, 3),
       source: told ? "model" : "authored",
     };
     // The result is saved already. Without its text it is told again on the next start.
-    if (!this.closed) await store.saveBeats(finished).catch(() => undefined);
+    if (!this.stop.signal.aborted) await store.saveBeats(finished).catch(() => undefined);
     this.log[this.log.findIndex((t) => t.id === turn.id)] = finished;
     return finished;
   }

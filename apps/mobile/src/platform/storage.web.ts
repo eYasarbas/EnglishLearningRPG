@@ -20,5 +20,8 @@ const store: Store = {
 };
 
 export const gameStore = async (): Promise<Store> => store;
+export const readNote = (key: string): string | null => localStorage.getItem(key);
+export const writeNote = (key: string, value: string): void => localStorage.setItem(key, value);
+
 export const readSecret = async (key: string) => localStorage.getItem(key);
 export const writeSecret = async (key: string, value: string) => localStorage.setItem(key, value);

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import {
   InterpretRequest, InterpretResponse, NarrateRequest, NarrateResponse, PairRequest,
 } from "@rpg/contracts";
@@ -75,10 +76,10 @@ export function createApp(services: (env: unknown) => Services) {
     const s = c.get("s");
     const body = InterpretRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return fail("invalid_request");
-    return run(s, "interpret", body.data.requestId, {
+    return finish(c, run(s, "interpret", body.data.requestId, {
       model: s.config.interpretModel, promptVersion: interpret.version,
       system: interpret.system, user: interpret.user(body.data), schema: InterpretResponse, maxTokens: 2000,
-    });
+    }));
   });
 
   app.post("/v1/narrate", async (c) => {
@@ -86,19 +87,31 @@ export function createApp(services: (env: unknown) => Services) {
     const body = NarrateRequest.safeParse(await c.req.json().catch(() => null));
     const world = body.success ? worlds[body.data.worldId] : undefined;
     if (!body.success || !world) return fail("invalid_request");
-    return run(s, "narrate", body.data.requestId, {
+    return finish(c, run(s, "narrate", body.data.requestId, {
       model: s.config.narrateModel, promptVersion: narrate.version,
       system: narrate.system(world), user: narrate.user(body.data, world), schema: NarrateResponse, maxTokens: 4000,
-    });
+    }));
   });
 
   app.onError((error) => {
-    // The message can hold player text or provider details, so only the type is logged.
+    // The message can hold player text or provider details, so only the type and the status are logged.
     console.error("proxy_error", error.name);
+    // The key is wrong or may not use this model. Sending the answer again would not help.
+    if (error instanceof NotBilled && [401, 403, 404].includes(error.status)) return fail("not_configured");
     return fail("model_failed");
   });
   app.notFound(() => fail("invalid_request"));
   return app;
+}
+
+/** Lets a call that is already paid finish and be stored, also when the phone has hung up. */
+function finish(c: Context, response: Promise<Response>): Promise<Response> {
+  try {
+    c.executionCtx.waitUntil(response.catch(() => undefined));
+  } catch {
+    // Outside a Worker, for example in tests, there is nothing to keep alive.
+  }
+  return response;
 }
 
 async function run<T extends z.ZodType>(

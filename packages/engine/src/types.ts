@@ -65,6 +65,8 @@ export interface Reply {
   /** Ends the scene with this outcome. */
   ends?: string;
   says: AuthoredBeats[];
+  /** Said at the end of the last beat to get an answer. Left out when the player has already given one. */
+  question?: string;
 }
 
 export interface Reaction extends Reply {
@@ -82,6 +84,8 @@ export interface Topic {
   hint: string;
   /** Finds the topic without a model. Matched against lowercase text without contractions. */
   pattern: RegExp;
+  /** The topic does not fit when this is found too. */
+  unless?: RegExp;
   /** "leverage" makes the topic count as a reason in a negotiation. */
   replies: (Reply & { leverage?: true })[];
 }
@@ -125,9 +129,9 @@ export interface ConversationCard extends TalkBase {
   reactions: Reaction[];
   /**
    * After this many answers that lead nowhere the scene closes, one warning before.
-   * null for a scene that is over after any clear answer.
+   * Questions are free.
    */
-  patience: { turns: number; warning: Reply; closing: Reply } | null;
+  patience: { turns: number; warning: Reply; closing: Reply };
 }
 
 export type Argument = Exclude<InterpretResponse["argument"], "none">;
@@ -145,7 +149,7 @@ export interface NegotiationCard extends TalkBase {
 
 export type NegotiationMove =
   | "agreed" | "counter" | "needs_reason" | "holds_price" | "heard_that" | "too_high" | "offended"
-  | "question" | "refused_price" | "last_call" | "walked_away" | "npc_left";
+  | "question" | "no_answer" | "refused_price" | "not_the_price" | "too_low" | "last_call" | "walked_away" | "npc_left";
 
 export interface DocumentCard extends CardBase {
   interaction: "document";
@@ -179,17 +183,29 @@ export interface FactDef {
   leakWords: string[];
 }
 
+/** A common sentence in Turkish, and what the player could say instead. */
+export interface Phrase {
+  /** Matched against lowercase text without Turkish letters. */
+  pattern: RegExp;
+  english: string;
+}
+
 export interface World {
   id: string;
   title: string;
+  introTr: string;
+  cover: { locationId: string; mood: Expression };
   characters: CharacterDef[];
   locations: { id: string; name: string; description: string }[];
   facts: FactDef[];
   cards: SceneCard[];
   /** When an answer makes no sense to the character. */
   askBack: Reply;
+  /** When the player stops in the middle of a sentence. */
+  unfinished: Reply;
   /** When the player writes in another language. */
   notEnglish: Reply;
+  phrases: Phrase[];
   /** Shown when no scene is left. */
   ending: { titleTr: string; nextTr: string; traces: { when: Condition[]; textTr: string }[] };
   /** Word forms in the scenes and their Turkish meaning. */

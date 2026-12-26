@@ -28,8 +28,8 @@ describe("a whole game without a model", () => {
     game = await reopen();
     expect(game.card).toBeNull();
     await game.continueStory();
-    await game.say("Three coins aren't enough. I want five, the sacks are heavy.");
-    expect(game.state.vars.agreed_pay).toBe(5);
+    await game.say("Three coins aren't enough. I want four, the sacks are heavy.");
+    expect(game.state.vars.agreed_pay).toBe(4);
 
     game = await reopen();
     await game.continueStory();
@@ -138,6 +138,58 @@ describe("when something goes wrong", () => {
     const game = await GameSession.start(await options(nodeDatabase(), performer));
     const turn = await game.say("Where am I?", "offline");
     expect(turn.beats?.[0]?.text).toMatch(/Normandy/);
+  });
+
+  it("pays for no model when an answer is unfinished or a line was tapped", async () => {
+    let calls = 0;
+    const performer: Performer = {
+      interpret: async () => { calls++; return reading({ intent: "accept" }); },
+      narrate: async () => { calls++; return good; },
+    };
+    const game = await GameSession.start(await options(nodeDatabase(), performer));
+    const before = game.turns[0]!.hintStarters;
+    calls = 0;
+    const turn = await game.say("I want to come, because");
+    expect([calls, game.card?.id]).toEqual([1, "ch1.the_stranger"]); // Only the narration.
+    expect(before.length).toBeGreaterThan(0);
+    await game.say("Yes");
+    await game.continueStory();
+    await game.say("Yes");
+    await game.continueStory();
+    calls = 0;
+    expect((await game.tapLine("salt")).source).toBe("authored");
+    expect(calls).toBe(0);
+    expect(turn.outcome).toMatch(/stopped in the middle/);
+  });
+
+  it("keeps the hints when the character only asks again", async () => {
+    const game = await GameSession.start(await options(nodeDatabase()));
+    const hints = game.turns[0]!.hintStarters;
+    expect((await game.say("asdf")).hintStarters).toEqual(hints);
+    expect((await game.say("evet")).hintStarters).toEqual(["Yes."]);
+  });
+
+  it("records only mistakes that the player made", async () => {
+    const db = nodeDatabase();
+    const issue = { quote: "I has", fix: "I have", topicId: "made_up", severity: "grammar", noteTr: "x" } as const;
+    const performer: Performer = {
+      interpret: async () => reading({ language: { meaningClear: true, corrected: null, issues: [issue, { ...issue, quote: "not there" }] } }),
+      narrate: async () => good,
+    };
+    const game = await GameSession.start(await options(db, performer));
+    await game.say("I has a question");
+    expect(db.raw.prepare("SELECT original, topic_id FROM user_mistake").all()).toEqual([{ original: "I has", topic_id: null }]);
+  });
+
+  it("stops a running call when the game is closed", async () => {
+    const performer: Performer = {
+      interpret: (_, signal) => new Promise((_resolve, reject) => { signal.addEventListener("abort", () => reject(new Error("stopped"))); }),
+      narrate: async () => good,
+    };
+    const game = await GameSession.start(await options(nodeDatabase(), performer));
+    const answer = game.say("Yes").catch((e: Error) => e.message);
+    await game.close();
+    expect(await answer).toBe("stopped");
   });
 
   it("keeps the turn when only its text cannot be saved", async () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import type { Services } from "../src/app";
 import { NotBilled } from "../src/model";
@@ -151,11 +151,21 @@ describe("budget", () => {
   });
 
   it("keeps the highest cost when the outcome is unknown, and nothing when the provider refused", async () => {
-    for (const [failure, billed] of [[new Error("timeout"), true], [new NotBilled("overloaded"), false]] as const) {
+    for (const [failure, billed] of [[new Error("timeout"), true], [new NotBilled(529), false]] as const) {
       const { post, pair, s } = setup({}, null, failure);
       expect((await post("/v1/narrate", narrateBody(), await pair())).status).toBe(502);
       expect((await s.usage.spent(s.now())).todayUsd > 0.04).toBe(billed);
     }
+  });
+
+  it("says that the setup is wrong when the provider rejects the key, and logs only the status", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const [status, seen] of [[401, 503], [403, 503], [404, 503], [529, 502]] as const) {
+      const { post, pair } = setup({}, null, new NotBilled(status));
+      expect((await post("/v1/narrate", narrateBody(), await pair())).status).toBe(seen);
+      expect(logged).toHaveBeenLastCalledWith("proxy_error", `NotBilled_${status}`);
+    }
+    logged.mockRestore();
   });
 
   it("counts an answer that could not be used", async () => {

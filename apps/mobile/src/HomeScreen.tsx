@@ -29,11 +29,11 @@ export function HomeScreen({ world, onPlay, onSettings }: {
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 20, gap: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }}>
       <Text style={styles.heading}>Hikâyeler</Text>
       <View style={styles.card}>
-        <View style={styles.cover}><Backdrop locationId="village_road" mood="suspicious" /></View>
+        <View style={styles.cover}><Backdrop {...world.cover} /></View>
         <View style={styles.body}>
           <Text style={styles.title}>{world.title}</Text>
           <Text style={styles.text}>
-            {finished ? `${world.ending.titleTr}. Yeni sahneler yolda.` : lastCard ? `Kaldığın yer: ${lastCard.title}` : "Normandiya, 1451. Çamurun içinde uyanıyorsun. Cebinde on gümüş var."}
+            {finished ? `${world.ending.titleTr}. Yeni sahneler yolda.` : lastCard ? `Kaldığın yer: ${lastCard.title}` : world.introTr}
           </Text>
           {failed && <Text style={styles.error}>Kayıt açılamadı. Uygulamayı kapatıp yeniden aç.</Text>}
           {saved === null && <Button label="Başla" onPress={() => onPlay(false)} />}
