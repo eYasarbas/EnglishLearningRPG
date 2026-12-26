@@ -3,7 +3,8 @@ import type { SavedCampaign, World } from "@rpg/engine";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Backdrop } from "./Backdrop";
+import { Cover } from "./art/Stage";
+import { readEndings } from "./endings";
 import { gameStore } from "./platform/storage";
 import { color } from "./theme";
 import { Button } from "./ui";
@@ -29,11 +30,11 @@ export function HomeScreen({ world, onPlay, onSettings }: {
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 20, gap: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }}>
       <Text style={styles.heading}>Hikâyeler</Text>
       <View style={styles.card}>
-        <View style={styles.cover}><Backdrop {...world.cover} /></View>
+        <View style={styles.cover}><Cover {...world.cover} /></View>
         <View style={styles.body}>
           <Text style={styles.title}>{world.title}</Text>
           <Text style={styles.text}>
-            {finished ? `${world.ending.titleTr}. Yeni sahneler yolda.` : lastCard ? `Kaldığın yer: ${lastCard.title}` : world.introTr}
+            {finished ? `${world.ending.titleTr}. Bulduğun sonlar: ${readEndings(world.id).length} / ${world.ending.variants.length}` : lastCard ? `Kaldığın yer: ${lastCard.title}` : world.introTr}
           </Text>
           {failed && <Text style={styles.error}>Kayıt açılamadı. Uygulamayı kapatıp yeniden aç.</Text>}
           {saved === null && <Button label="Başla" onPress={() => onPlay(false)} />}

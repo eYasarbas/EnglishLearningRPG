@@ -1,6 +1,6 @@
 # English Learning RPG
 
-İngilizceyi oyunun içine saklayan, yapay zekâ destekli bir görsel roman. Şu an **Faz 1** aşamasında: motor, sunucu ve "A New Life" hikâyesinin ilk üç sahnesi, geçici görsellerle.
+İngilizceyi oyunun içine saklayan, yapay zekâ destekli bir görsel roman. Şu an **Faz 1** aşamasında: motor, sunucu ve "A New Life" hikâyesinin ilk bölümü. Köyde gezilen yerler, konuşulanlar ve pazarlık bölümü değiştirir, bölümün yedi ayrı sonu vardır.
 
 ## Nasıl çalışıyor
 
@@ -17,7 +17,7 @@ Sunucu bağlı değilken oyun hazır metinlerle oynanır.
 | `packages/contracts` | Uygulama ile sunucu arasındaki Zod şemaları |
 | `packages/engine` | Kurallar, sahne seçici, oturum akışı, SQLite kaydı |
 | `packages/content` | Hikâye kartları, karakterler, hazır metinler |
-| `apps/mobile` | Expo (React Native) uygulaması |
+| `apps/mobile` | Expo (React Native) uygulaması. Mekân ve karakter çizimleri `src/art` içindedir |
 | `apps/proxy` | Model anahtarını saklayan Cloudflare Worker |
 
 ## Telefonda çalıştırma

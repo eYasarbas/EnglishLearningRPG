@@ -242,7 +242,7 @@ export interface World {
   id: string;
   title: string;
   introTr: string;
-  cover: { locationId: string; mood: Expression };
+  cover: { locationId: string; characterId: string; mood: Expression };
   characters: CharacterDef[];
   locations: { id: string; name: string; description: string }[];
   facts: FactDef[];

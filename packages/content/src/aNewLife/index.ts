@@ -16,7 +16,7 @@ export const aNewLife: World = {
   id: "a_new_life",
   title: "A New Life",
   introTr: "Normandiya, 1451. Çamurun içinde uyanıyorsun. Cebinde on gümüş ve yarım bir tahta kuş var.",
-  cover: { locationId: "village_road", mood: "suspicious" },
+  cover: { locationId: "village_road", characterId: MERCHANT, mood: "suspicious" },
   characters: [
     {
       id: MERCHANT,

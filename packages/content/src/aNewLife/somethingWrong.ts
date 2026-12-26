@@ -1,5 +1,5 @@
 import type { ConversationCard } from "@rpg/engine";
-import { tell, sound, beats, MERCHANT, merchant, trust, flag, reply, WARM_SACK, STANDING_SACK } from "./kit";
+import { tell, beats, MERCHANT, merchant, trust, flag, reply, WARM_SACK, STANDING_SACK } from "./kit";
 import { theList } from "./list";
 
 export const somethingWrong: ConversationCard = {

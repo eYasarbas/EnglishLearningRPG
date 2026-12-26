@@ -1,5 +1,5 @@
 import type { ConversationCard } from "@rpg/engine";
-import { say, tell, beats, MERCHANT, merchant, trust, flag, reply, COME_HINTS, JOB_HINTS, LOST_HINTS } from "./kit";
+import { tell, beats, MERCHANT, merchant, trust, flag, reply, COME_HINTS, JOB_HINTS, LOST_HINTS } from "./kit";
 
 export const theStranger: ConversationCard = {
   id: "ch1.the_stranger",

@@ -56,6 +56,10 @@ export function resolve(world: World, state: GameState, card: SceneCard, action:
 const filled = (text: string, offer: number | undefined) =>
   (offer === undefined ? text : text.replaceAll("{offer}", String(offer)));
 
+/** How many answers about topics the player got in the open scene. */
+export const answeredTopics = (vars: Record<string, number>): number =>
+  Object.entries(vars).reduce((sum, [key, n]) => (key.startsWith("topic.") ? sum + n : sum), 0);
+
 /** Reads the variables of the open scene and collects the changes to them. */
 class SceneVars {
   private readonly changes: GameEvent[] = [];
@@ -98,7 +102,7 @@ class SceneVars {
 
   /** How many things he has already answered. */
   get answered(): number {
-    return Object.entries(this.vars).reduce((sum, [key, n]) => (key.startsWith("topic.") ? sum + n : sum), 0);
+    return answeredTopics(this.vars);
   }
 
   /** The next answer about a topic, or null when there is nothing new to say about it. Counts only when used. */

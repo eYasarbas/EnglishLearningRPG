@@ -1,5 +1,5 @@
 import type { SavedCampaign, Store, Turn } from "./session";
-import type { GameEvent, GameState } from "./types";
+import type { GameState } from "./types";
 
 type Param = string | number | null;
 

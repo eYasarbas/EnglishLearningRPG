@@ -1,5 +1,5 @@
 import type { DocumentCard } from "@rpg/engine";
-import { tell, beats, merchant, flag, reply, wrongLine } from "./kit";
+import { tell, beats, flag, reply, wrongLine } from "./kit";
 
 export const theLetter: DocumentCard = {
   id: "ch1.the_dropped_paper",

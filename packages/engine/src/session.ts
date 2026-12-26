@@ -3,11 +3,11 @@ import type {
 } from "@rpg/contracts";
 import { buildNarrateRequest, findNarrationProblem } from "./narration";
 import { isUnfinished, plain, readLocally } from "./localReader";
-import { openTopics, resolve } from "./resolve";
+import { answeredTopics, openTopics, resolve } from "./resolve";
 import type { PlayerAction } from "./resolve";
-import { pickNextCard, pickOpening } from "./selector";
+import { allHold, pickNextCard, pickOpening } from "./selector";
 import { applyEvents, initialState, RuleError } from "./state";
-import type { AuthoredBeats, GameEvent, GameState, SceneCard, World } from "./types";
+import type { AuthoredBeats, GameEvent, GameState, Place, SceneCard, World } from "./types";
 
 export interface Turn {
   id: string;
@@ -191,6 +191,20 @@ export class GameSession {
     return this.current.scene?.vars.offer ?? card.rules.limits[0]!;
   }
 
+  /** How many answers are left before the time in this scene runs out. null when it cannot. */
+  get answersLeft(): { left: number; of: number } | null {
+    const card = this.card;
+    if (card?.interaction !== "conversation" || !card.limit) return null;
+    const { answers: of } = card.limit;
+    return { left: Math.max(0, of - answeredTopics(this.current.scene?.vars ?? {})), of };
+  }
+
+  /** The places the player can choose now. */
+  get places(): Place[] {
+    const card = this.card;
+    return card?.interaction === "day_plan" ? card.places.filter((p) => allHold(p.when, this.current)) : [];
+  }
+
   async tapLine(lineId: string): Promise<Turn> {
     return this.exclusive(() => this.act(this.requireCard(), { kind: "tap_line", lineId }, null, null));
   }
@@ -212,7 +226,10 @@ export class GameSession {
     const { language, intent, topicId, inEnglish, confidence } = reading;
     if (!inEnglish || confidence === "low" || language.corrected || language.issues.length > 0) return undefined;
     const sayings = this.options.world.sayings[card.id];
-    const saying = sayings?.[topicId ?? ""] ?? sayings?.[`@${intent}`];
+    // "The road is long, so I want more" touches the distance, but it doesn't ask about it.
+    const argues = intent === "offer" || intent === "answer" || intent === "refuse";
+    const onTopic = sayings?.[topicId ?? ""];
+    const saying = onTopic && !(argues && onTopic.endsWith("?")) ? onTopic : sayings?.[`@${intent}`];
     const letters = (text: string) => plain(text).replace(/[^a-z0-9]/g, "");
     return saying && !letters(playerText).includes(letters(saying)) ? saying : undefined;
   }

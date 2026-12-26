@@ -81,7 +81,7 @@ export const theLastSack: ConversationCard = {
       events: [to("warehouse"), { type: "fact_revealed", factId: "child_in_sack", knowerId: "player" }],
       outcome: "The player brings the sacks to the dark warehouse. The merchant's man Rolf stands at the front door. The last sack opens from the inside. A boy, Perrin, comes out with half of a wooden bird. He sees the player's half.",
       fallback: beats([
-        tell("The warehouse is dark and smells of salt. For your five coins, big Rolf came too. He stands at the front door, and he fills it."),
+        tell("The warehouse is dark and smells of salt. Good pay has a price: big Rolf came too. He stands at the front door, and he fills it."),
         tell("You put the last sack down behind the barrels. It opens from the inside."),
         tell("A boy, maybe nine years old. In his hand is half of a wooden bird."),
         perrin("concerned", "Don't shout. Please. You have my bird. Are you the one?"),
