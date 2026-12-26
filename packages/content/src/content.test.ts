@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEvents, findNarrationProblem, initialState } from "@rpg/engine";
+import { applyEvents, findNarrationProblem, initialState, splitWords } from "@rpg/engine";
 import type { AuthoredBeats, GameEvent, Reply, SceneCard, World } from "@rpg/engine";
 import { worlds } from "./index";
 
@@ -35,7 +35,32 @@ describe.each(Object.values(worlds))("$id", (world) => {
   it("ends every opening list with one that always fits", () => {
     for (const card of world.cards) expect(card.openings.at(-1)!.when, card.id).toBeUndefined();
   });
+  it("has a natural sentence only for topics that exist", () => {
+    for (const [id, sayings] of Object.entries(world.sayings)) {
+      const card = world.cards.find((c) => c.id === id);
+      const topics = card && "topics" in card ? card.topics.map((t) => t.id) : [];
+      expect(Object.keys(sayings).filter((k) => !k.startsWith("@") && !topics.includes(k)), id).toEqual([]);
+    }
+  });
   it("has unique card ids", () => expect(ids.size).toBe(world.cards.length));
+
+  const written = world.cards.flatMap((card) => [
+    ...texts(world, card).flatMap((t) => t.text.beats.map((b) => b.text)),
+    ...(card.interaction === "document" ? [card.document.title, ...card.document.lines.map((l) => l.text)] : []),
+    ...(card.interaction === "day_plan" ? card.places.flatMap((p) => [p.label, p.teaser]) : []),
+  ]);
+  it("explains every word of its scenes", () => {
+    const names = /^(Anne|Aubin|Colette('s)?|Jeanne|Martin|Normandy|Perrin|Rolf|Rouen|Saint|eh|ha|hm|ok|I|I'[a-z]+|you|you're|your|me|my|an)$/i;
+    const unknown = written.flatMap((text) => splitWords(world, text).filter((p) => !p.meaning)
+      .flatMap((p) => p.text.replaceAll("{offer}", "").match(/[A-Za-z]+(?:'[a-z]+)?/g) ?? []).filter((w) => !names.test(w)));
+    expect([...new Set(unknown)]).toEqual([]);
+  });
+  it("takes an expression as a whole", () => {
+    expect(splitWords(world, "Hm. I don’t follow you, love.")).toEqual([
+      { text: "Hm. " }, { text: "I don’t follow you", key: "i don't follow you", meaning: world.expressions["i don't follow you"], marked: true },
+      { text: ", " }, { text: "love", key: "love", meaning: world.basics.love, marked: false }, { text: "." },
+    ]);
+  });
 
   describe.each(world.cards)("$id", (card) => {
     it("points only at things that exist", () => {

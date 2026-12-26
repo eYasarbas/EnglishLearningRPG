@@ -7,3 +7,4 @@ export * from "./localReader";
 export * from "./session";
 export * from "./sqlStore";
 export * from "./localMistakes";
+export * from "./words";

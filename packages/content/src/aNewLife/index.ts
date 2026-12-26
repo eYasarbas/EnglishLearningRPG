@@ -2,7 +2,7 @@ import type { World } from "@rpg/engine";
 import { heComesBack } from "./comesBack";
 import { theDeal } from "./deal";
 import { beats, MERCHANT, merchant, reply } from "./kit";
-import { EXPRESSIONS, GLOSSARY, PHRASES } from "./language";
+import { BASICS, EXPRESSIONS, GLOSSARY, PHRASES } from "./language";
 import { ENDINGS, MARKS } from "./endings";
 import { theLastSack } from "./lastSack";
 import { theLetter } from "./letter";
@@ -119,6 +119,7 @@ export const aNewLife: World = {
   sayings: SAYINGS,
   expressions: EXPRESSIONS,
   glossary: GLOSSARY,
+  basics: BASICS,
   cards: [
     theStranger, theVillage, theWell, theChurch, theInn, theVillageAgain, theDeal, theList, somethingWrong, theLetter, heComesBack, theLastSack,
   ],

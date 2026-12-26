@@ -257,8 +257,10 @@ export interface World {
   sayings: Record<string, Record<string, string>>;
   /** Expressions that mean something else than their words. Lowercase, without the last punctuation mark. */
   expressions: Record<string, string>;
-  /** Word forms in the scenes and their Turkish meaning. */
+  /** Word forms worth learning and their Turkish meaning. They are marked in the text. */
   glossary: Record<string, string>;
+  /** Everyday words. They can be looked up too, but are not marked. */
+  basics: Record<string, string>;
   initialState: Omit<GameState, "scene" | "history">;
 }
 
