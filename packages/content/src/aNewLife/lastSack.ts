@@ -1,6 +1,6 @@
 import type { Beat, Expression } from "@rpg/contracts";
 import type { Condition, ConversationCard, Reply, Topic } from "@rpg/engine";
-import { beats, decides, flag, goesTo, MERCHANT, merchant, reply, say, sound, tell } from "./kit";
+import { beats, decides, flag, goesTo, merchant, MERCHANT, reply, say, SAY_AGAIN, sound, tell } from "./kit";
 
 const PERRIN = "perrin_01";
 const perrin = (expression: Expression, text: string) => say(PERRIN, expression, text);
@@ -47,7 +47,7 @@ const GUARDS_YES = end("guards_yes", "The player shows the guards the merchant's
   tell("He reads it twice. He looks at the last sack. Then he shouts for the others."),
   merchant("angry", "You cost me two hundred coins, stranger. Somebody will want them back."),
   perrin("happy", "He didn't look back at me. He was afraid of you!"),
-], "village_street");
+], "village_guards");
 const GUARDS_NO = end("guards_no", "The player has no proof. The guards hear only a foreigner with English words, and lock the player up. Through the window the player sees the cart leave.", [
   tell("The guard hears your English before he hears your words. You have no paper to show him."),
   sound("A heavy door. A key."), tell("You are on the wrong side of it. Through the small window you see the cart leave."),
@@ -88,7 +88,7 @@ export const theLastSack: ConversationCard = {
   openings: [
     {
       when: ROLF_COMES,
-      events: [to("warehouse"), { type: "fact_revealed", factId: "child_in_sack", knowerId: "player" }],
+      events: [to("warehouse_guarded"), { type: "fact_revealed", factId: "child_in_sack", knowerId: "player" }],
       outcome: "The player brings the sacks to the dark warehouse. The merchant's man Rolf stands at the front door. The last sack opens from the inside. A boy, Perrin, comes out with half of a wooden bird. He sees the player's half.",
       fallback: beats([
         tell("The warehouse is dark and smells of salt. Big Rolf walked behind you all the way. He stands at the front door, and he fills it."),
@@ -120,7 +120,7 @@ export const theLastSack: ConversationCard = {
     },
   ],
   topics: [
-    topic("dont_understand", "The player does not understand the boy.", /\b(not|no) (\w+ )?understand\b|\bwhat do you mean\b|\bslowly\b|\b(say|tell) (it |that |me )*again\b|^(sorry |ok )?(what|pardon|sorry|huh)\W*$/, [
+    topic("dont_understand", "The player does not understand the boy.", SAY_AGAIN, [
       reply("The boy says it in simpler words: the merchant is bad, and they have to go.", [beats([perrin("concerned", "He is bad. I am scared. We go. Now. Yes?")], WHERE_TO)]),
     ]),
     // Answers to what he asked a moment ago.
@@ -166,12 +166,12 @@ export const theLastSack: ConversationCard = {
     topic("soup", "The player tells Rolf about the soup.", /\b(soup|food|jeanne)\b|\b(rolf|he) (is |are you )?hungry\b/, [
       reply("The player tells Rolf that there is soup at the inn. He runs. The door is free.", [beats([
         tell("\"Rolf,\" you say, \"Jeanne has fresh soup.\" You have never seen a big man run so fast."), perrin("happy", "Is it always so easy? Where do we go?"),
-      ], WHERE_TO)], { events: [flag("way_out")] }),
+      ], WHERE_TO)], { events: [flag("way_out"), to("warehouse")] }),
     ], { when: [...BLOCKED, { flag: "knows_rolf" }], unless: /\b(are|do|did) you\b(?!.*\brolf\b)|\b(i|we) (want|need|have)\b|\bi am\b/ }),
     topic("distract", "The player sends Rolf away, calls him, lies to him or makes a noise.", /\b(tell|talk to|speak to|call|ask|send|hey|hello)\b.*\b(rolf|him|the (big )?man)\b|\brolf\b.*\b(merchant|boss|horse|cart|fire|go|come|outside|wants|needs|call\w*)\b|\bthe merchant (wants|needs|is calling|calls)\b|\b(noise|throw|stone|fire|distract)\b|^rolf\b/, [
       reply("The player shouts something to Rolf. He thinks for a long time, and then he goes out to look. The door is free, but not for long.", [beats([
         tell("You shout to Rolf. He thinks about your words. It takes a long time. Then he goes out to look."), perrin("concerned", "He'll be back soon. Where do we go?"),
-      ], WHERE_TO)], { events: [flag("way_out")] }),
+      ], WHERE_TO)], { events: [flag("way_out"), to("warehouse")] }),
     ], { when: BLOCKED, unless: /\bwho is\b|\b(guards?|police|soldiers)\b/ }),
     topic("pays_rolf", "The player pays Rolf the five coins.", new RegExp(`${YES.source}|\\b(take|here|five|5|pay|give)\\b`), [
       reply("The player pays Rolf five coins. He turns around and looks at the wall. The door is free.", [beats([

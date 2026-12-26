@@ -27,10 +27,36 @@ export function noteRecall(book: Wordbook, key: string, remembered: boolean): Wo
 
 export const isLearned = (word: WordNote): boolean => word.known >= LEARNED;
 
-/** The word to bring back now: the one looked up most, then the one waiting longest. Never `passedOver`, the one just left unanswered. */
-export function wordToRecall(book: Wordbook, passedOver: string | null = null): WordNote | null {
-  return book.filter((w) => !isLearned(w) && w.key !== passedOver).reduce<WordNote | null>((best, w) => (!best || w.looked > best.looked ? w : best), null);
+/** What happened with words in one game. Scenes are counted from its start. */
+export interface WordLog {
+  campaignId: string;
+  /** The scene after which a word was brought back. */
+  asked: Record<string, number>;
+  /** The scene in which a word was looked up the last time. */
+  lookedAt: Record<string, number>;
 }
+export const emptyLog = (campaignId: string): WordLog => ({ campaignId, asked: {}, lookedAt: {} });
+
+/** More than this in one game feels like school. */
+const RECALLS = 2;
+/** Asked sooner, a word is still in the head and proves nothing. */
+const SCENES_BETWEEN = 2;
+
+/** The word to bring back after this scene: the one looked up most, then the one waiting longest. */
+export function wordToRecall(book: Wordbook, log: WordLog, scene: number): WordNote | null {
+  if (Object.keys(log.asked).length >= RECALLS || Object.values(log.asked).includes(scene)) return null;
+  const waiting = book.filter((w) => !isLearned(w) && !(w.key in log.asked) && scene - (log.lookedAt[w.key] ?? -SCENES_BETWEEN) >= SCENES_BETWEEN);
+  return waiting.reduce<WordNote | null>((best, w) => (!best || w.looked > best.looked ? w : best), null);
+}
+
+export function parseLog(text: string | null): WordLog {
+  try {
+    const saved = JSON.parse(text ?? "null") as WordLog | null;
+    return typeof saved?.campaignId === "string" && saved.asked && saved.lookedAt ? saved : emptyLog("");
+  } catch { return emptyLog(""); }
+}
+
+export const forgetWord = (book: Wordbook, key: string): Wordbook => book.filter((w) => w.key !== key);
 
 /** Reads a saved book. Anything damaged is left out. */
 export function parseWordbook(text: string | null): Wordbook {

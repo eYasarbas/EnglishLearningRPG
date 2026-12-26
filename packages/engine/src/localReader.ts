@@ -208,7 +208,7 @@ function readIntent(
   const question = parts.some((p) => p.question);
   const no = statements.some((p) => NO.test(p));
   const yesWord = /^i (am )?agree with you\W*$/.test(t) || parts.some((p) => YES.test(p.text)) || statements.some((p) => YES_ALONE.test(p) && !(deal ? p === "why not" : /^that is /.test(p)) && !(no && /^i (am|do|can|will|would)$/.test(p)));
-  if (/\byes and no\b|\bno and yes\b/.test(t)) return "answer";
+  if (/\byes (?:and )?no\b(?! (?:problem|worries|question))|\bno (?:and )?yes\b/.test(t)) return "answer";
   const wish = statements.some((p) => !p.startsWith("if ") && WISH_TO_WORK.some((w) => w.test(p))) || (!deal && parts.some((p) => MAY_I.test(p.text)));
   const yes = yesWord || wish || (deal && PRICE_IS_GOOD.test(t) && !complains(t) && !question);
   // "Okay but no", "I want to work but not with you"
@@ -303,8 +303,8 @@ function readAmount(t: string, offer: number): number | null {
       const lowest = new RegExp(`\\b(?:not|no)\\b.*\\bless than ${NUMBER}\\b`).exec(text)
         ?? new RegExp(`\\b(?:if you (?:do )?not|unless you) (?:pay|give)(?: me)? ${NUMBER}\\b`).exec(text);
       if (lowest) { wish = value(lowest[1]!); continue; }
-      if (NOT_A_WISH.test(text)) continue;
-      const bare = new RegExp(`^(?:at least )?${NUMBER}(?: ${COIN})?(?: please| (?:is|are) (?:better|good|ok|fair|fine))?$`).exec(text);
+      if (NOT_A_WISH.test(text) && !/^i (?:only|just) (?:want|need|ask for) /.test(text)) continue;
+      const bare = new RegExp(`^(?:at least )?${NUMBER}(?: ${COIN})?(?: please|(?: is| are)? (?:better|good|ok|fair|fine))?$`).exec(text);
       const asking = sentence.includes("?") || /^(can|could|will|would|may|how|what|why|when|is|are|do)\b/.test(text);
       if (asking && !bare && !ASKS_FOR.test(text)) continue;
       const more = new RegExp(`\\bplus ${NUMBER}\\b(?! ?(?:sack|meal))()`).exec(text) ?? new RegExp(`\\b${NUMBER} more(?: ${COIN})?\\b(?! ?(?:question|thing|sack|day|time|hour))|\\b${NUMBER} ${COIN} more\\b`).exec(text);

@@ -17,10 +17,16 @@ const MOODS: Record<Expression, Mood> = {
 
 interface Look { skin: string; shade: string; brow: string; iris: string; lips: string; eyes?: number; weight?: number }
 
-function Face({ mood, look, blink }: { mood: Expression; look: Look; blink: boolean }) {
+const Lid = ({ closed, color }: { closed: number; color: string }) => (
+  <>
+    <Path d={`M-10 -1 Q0 -11 10 -1 Q0 ${-9 + closed * 15} -10 -1Z`} fill={color} />
+    <Path d={`M-10 -1 Q0 ${-9 + closed * 15} 10 -1`} stroke="#2A1C17" strokeWidth={2.2} fill="none" />
+  </>
+);
+
+function Face({ mood, look }: { mood: Expression; look: Look }) {
   const { brows, mouth, open, lid } = MOODS[mood];
   const size = look.eyes ?? 1;
-  const closed = blink ? 1 : lid;
   // He looks away while he does not trust the player.
   const aside = mood === "suspicious" ? 2.4 : 0;
   return (
@@ -30,8 +36,7 @@ function Face({ mood, look, blink }: { mood: Expression; look: Look; blink: bool
           <Path d="M-9 0 Q0 -9 9 0 Q0 7 -9 0Z" fill="#EFE9DF" />
           <Circle cx={aside} cy={-0.6} r={4.3} fill={look.iris} /><Circle cx={aside} cy={-0.6} r={2.1} fill="#120E0D" />
           <Circle cx={aside + 1.5} cy={-2.2} r={1.1} fill="#fff" opacity={0.9} />
-          <Path d={`M-10 -1 Q0 -11 10 -1 Q0 ${-9 + closed * 15} -10 -1Z`} fill={look.shade} />
-          <Path d={`M-10 -1 Q0 ${-9 + closed * 15} 10 -1`} stroke="#2A1C17" strokeWidth={2.2} fill="none" />
+          <Lid closed={lid} color={look.shade} />
         </G>
       ))}
       <Path d="M1 0 Q7 13 5 16 Q0 19 -5 16" stroke={look.shade} strokeWidth={2.6} fill="none" />
@@ -63,11 +68,21 @@ const Lit = ({ id, body, head }: { id: string; body: string; head: string }) => 
   <><Path d={body} fill={`url(#${id})`} /><Path d={head} fill={`url(#${id})`} /></>
 );
 
+const LOOKS: Record<string, Look> = {
+  merchant_01: { skin: "#CFA27C", shade: "#A97B58", brow: "#8D877D", iris: "#5E6B5C", lips: "#7C4A3B", weight: 6 },
+  colette_01: { skin: "#E2B797", shade: "#BE8F70", brow: "#6B3F27", iris: "#4F7A78", lips: "#A8503F", eyes: 1.1, weight: 3 },
+  martin_01: { skin: "#D9B39A", shade: "#B38B72", brow: "#E4E0D8", iris: "#6E7F94", lips: "#94604F", weight: 5 },
+  jeanne_01: { skin: "#E3AE88", shade: "#BF8560", brow: "#3A2219", iris: "#5B3B22", lips: "#B0402F", eyes: 1.05, weight: 4 },
+  perrin_01: { skin: "#E6BE9E", shade: "#C2937A", brow: "#7A5632", iris: "#4B6E8E", lips: "#B0604F", eyes: 1.25, weight: 3 },
+};
+
 const HEAD = "M-39 -20 Q-42 -56 0 -58 Q42 -56 39 -20 Q40 20 22 38 Q0 54 -22 38 Q-40 20 -39 -20Z";
-type Props = { mood: Expression; blink: boolean };
+/** The boy stands lower than the others. */
+const SMALL = "translate(0 44) scale(0.86)";
+type Props = { mood: Expression };
 
 function Merchant(props: Props) {
-  const look: Look = { skin: "#CFA27C", shade: "#A97B58", brow: "#8D877D", iris: "#5E6B5C", lips: "#7C4A3B", weight: 6 };
+  const look = LOOKS.merchant_01!;
   return (
     <G>
       <Shade id="merchant" />
@@ -95,7 +110,7 @@ function Merchant(props: Props) {
 }
 
 function Colette(props: Props) {
-  const look: Look = { skin: "#E2B797", shade: "#BE8F70", brow: "#6B3F27", iris: "#4F7A78", lips: "#A8503F", eyes: 1.1, weight: 3 };
+  const look = LOOKS.colette_01!;
   return (
     <G>
       <Shade id="colette" />
@@ -121,7 +136,7 @@ function Colette(props: Props) {
 }
 
 function Martin(props: Props) {
-  const look: Look = { skin: "#D9B39A", shade: "#B38B72", brow: "#E4E0D8", iris: "#6E7F94", lips: "#94604F", weight: 5 };
+  const look = LOOKS.martin_01!;
   return (
     <G>
       <Shade id="martin" />
@@ -146,7 +161,7 @@ function Martin(props: Props) {
 }
 
 function Jeanne(props: Props) {
-  const look: Look = { skin: "#E3AE88", shade: "#BF8560", brow: "#3A2219", iris: "#5B3B22", lips: "#B0402F", eyes: 1.05, weight: 4 };
+  const look = LOOKS.jeanne_01!;
   return (
     <G>
       <Shade id="jeanne" />
@@ -170,9 +185,9 @@ function Jeanne(props: Props) {
 }
 
 function Perrin(props: Props) {
-  const look: Look = { skin: "#E6BE9E", shade: "#C2937A", brow: "#7A5632", iris: "#4B6E8E", lips: "#B0604F", eyes: 1.25, weight: 3 };
+  const look = LOOKS.perrin_01!;
   return (
-    <G transform="translate(0 44) scale(0.86)">
+    <G transform={SMALL}>
       <Shade id="perrin" />
       <G transform="translate(0 -26)">
         <Path d="M-84 520 Q-90 118 -48 86 L-16 70 H16 L48 86 Q90 118 84 520Z" fill="#77705C" />
@@ -198,7 +213,21 @@ const PEOPLE: Record<string, (props: Props) => ReactElement> = {
 };
 
 /** A person from the waist up. The middle of the face is at 0, 0. */
-export const Person = memo(function Person({ id, mood, blink }: { id: string; mood: Expression; blink: boolean }) {
+export const Person = memo(function Person({ id, mood }: { id: string; mood: Expression }) {
   const Drawn = PEOPLE[id];
-  return Drawn ? <Drawn mood={mood} blink={blink} /> : null;
+  return Drawn ? <Drawn mood={mood} /> : null;
+});
+
+/** The part of the sheet around the eyes, seen from the middle of the face. */
+export const EYES = { x: -40, y: -20, width: 80, height: 76 };
+
+/** Only the closed eyes, to lay over a person for a blink. */
+export const ClosedEyes = memo(function ClosedEyes({ id }: { id: string }) {
+  const look = LOOKS[id];
+  const lids = look && [-17, 17].map((x) => (
+    <G key={x} transform={`translate(${x} -2) scale(${look.eyes ?? 1})`} strokeLinecap="round">
+      <Path d="M-9 0 Q0 -9 9 0 Q0 7 -9 0Z" fill={look.shade} /><Lid closed={1} color={look.shade} />
+    </G>
+  ));
+  return <G transform={id === "perrin_01" ? SMALL : undefined}>{lids}</G>;
 });

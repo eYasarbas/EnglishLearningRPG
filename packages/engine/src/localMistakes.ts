@@ -17,7 +17,7 @@ const ING_FORM: Record<string, string> = {
 /** The start of a sentence, where a question word asks. "Tell me what I'm doing" is right as it is. */
 const START = "(?<=^\\s*|[.!?]\\s*|\\b(?:hello|hi|hey|sorry|ok|yes|no|please),?\\s+)";
 const BASE: Record<string, string> = {
-  wanted: "want", went: "go", saw: "see", knew: "know", said: "say", asked: "ask", took: "take", came: "come",
+  ate: "eat", cried: "cry", helped: "help", paid: "pay", slept: "sleep", gave: "give", wanted: "want", went: "go", saw: "see", knew: "know", said: "say", asked: "ask", took: "take", came: "come",
   had: "have", did: "do", heard: "hear", understood: "understand", told: "tell", stole: "steal", made: "make",
 };
 const S_FORM: Record<string, string> = {
@@ -40,12 +40,131 @@ function asked(word: string, who: string, verb: string): string {
   if (["do", "does"].includes(verb)) return `${word} ${single ? "does" : "do"} ${who} do`;
   return `${word} ${single ? "does" : "do"} ${who} ${verb === "cries" ? "cry" : verb === "wants" ? "want" : verb}`;
 }
+/** Verbs the rules below put back into their plain form: "Did you saw it?", "Does he has a horse?" */
+const plainVerb = (verb: string) => ({ ...BASE, ate: "eat", has: "have", does: "do", goes: "go" } as Record<string, string>)[verb] ?? verb.replace(/s$/, "");
+const SAYS = "sell|buy|want|need|work|live|come|go|pay|help|cry|know|say|look|carry|put|take|speak|drink|sleep|give|bring|like|lie";
+const thirdPerson = (verb: string) => /[^aeiou]y$/.test(verb) ? verb.replace(/y$/, "ies") : /o$/.test(verb) ? `${verb}es` : `${verb}s`;
 const re = (source: string) => new RegExp(source, "i");
 const list = (words: Record<string, string>) => Object.keys(words).join("|");
 const lower = (s: string | undefined) => (s ?? "").toLowerCase();
 
 /** Only mistakes that are wrong in every sentence they can appear in. Silence is better than a false correction. */
 const PATTERNS: Pattern[] = [
+  {
+    find: re(`${START}(why|what|where|how)\\s+(you|they|we|I|he|she)\\s+(don['’]?t|do\\s+not|didn['’]?t|did\\s+not|doesn['’]?t|can['’]?t|can|will|should|must)\\s+(?!to\\b)([a-z]+)\\b(?=[^.!?]*\\?|(?:(?!\\s(?:is|are|was)\\b)[^.!?]){0,20}$)`),
+    fix: (m) => {
+      const helper = lower(m[3]).replace(/\s+not$/, "n't").replace(/^don['’]?t$/, /^s?he$/i.test(m[2]!) ? "doesn't" : "don't");
+      return `${lower(m[1])} ${SHORT[helper] ?? helper} ${m[2] === "i" ? "I" : m[2]} ${plainVerb(lower(m[4]))}`;
+    },
+    topicId: "question_words", noteTr: "Soruda yardımcı fiil özneden önce gelir.",
+  },
+  {
+    find: re(`${START}where\\s+((?:the|your|his|my)\\s+[a-z]+)\\s+(is|are)\\s*(?=\\?|$)`),
+    fix: (m) => `where ${lower(m[2])} ${lower(m[1])}`, topicId: "question_words", noteTr: "Soruda is ve are özneden önce gelir.",
+  },
+  {
+    find: re(`${START}(why|what)\\s+(people|they|you|we|he|she|the\\s+(?:people|child|boy|merchant|woman))\\s+(afraid|scared|sad|angry|quiet|silent)\\b`),
+    fix: (m) => `${lower(m[1])} ${/(?:^he|she|child|boy|merchant|woman)$/i.test(m[2]!) ? "is" : "are"} ${lower(m[2])} ${lower(m[3])}`,
+    topicId: "to_be", noteTr: "Sıfatlı soruda is ya da are gerekir.",
+  },
+  {
+    find: re(`${START}who\\s+(${SAYS})\\b(?!\\s+(?:you|they|we|I)\\b)`),
+    fix: (m) => `who ${thirdPerson(lower(m[1]))}`, topicId: "present_simple", noteTr: "Who özneyse fiile -s gelir.",
+  },
+  {
+    find: re(`${START}why\\s+a\\s+sack\\s+needs?\\b`), fix: () => "why does a sack need", topicId: "question_words", noteTr: "Soruda özneden önce does gelir.",
+  },
+  {
+    find: re(`${START}(why|when|what)\\s+you\\s+(afraid|hear|see|say|think|do|stop\\s+singing)\\b(?=[^.!?]*\\?|\\s*$|\\s+at\\b)`),
+    fix: (m) => {
+      const what = lower(m[2]);
+      return what === "afraid" ? `${lower(m[1])} are you afraid` : `${lower(m[1])} ${/^stop/.test(what) ? "did" : "do"} you ${what}`;
+    },
+    topicId: "question_words", noteTr: "Soruda yardımcı fiil özneden önce gelir.",
+  },
+  {
+    find: /\b(there)(?:\s+is|['’]s)\s+(two|three|four|five|six|seven|\d+|many|a\s+lot\s+of)\s+([a-z]+s|people|children)\b/i,
+    fix: (m) => `${m[1]} are ${lower(m[2])} ${lower(m[3])}`, topicId: "there_is", noteTr: "Birden fazla şey için are kullanılır.",
+  },
+  {
+    find: /\b(there(?:\s+is|['’]s)|is\s+there)\s+(child|boy|kid|man|woman|sack|letter|problem|horse|bird|voice|secret|door)\b/i,
+    fix: (m) => `${m[1]} a ${lower(m[2])}`, topicId: "there_is", noteTr: "Tek bir şeyden önce a gelir.",
+  },
+  {
+    find: /\b(the)\s+people\s+(?:is|was)\b/i, fix: (m) => `${m[1]} people ${/was$/i.test(m[0]) ? "were" : "are"}`, topicId: "to_be", noteTr: "People çoğuldur.",
+  },
+  {
+    find: /(?<!\b(?:what|who|how)\s)\b(did|does)\s+(you|he|she|it|they|I)\s+(saw|heard|ate|went|took|knew|said|had|has|did|came|told|made|wanted|wants|knows|goes|does|sells|pays|works|lives|comes)\b/i,
+    fix: (m) => `${lower(m[1])} ${m[2] === "i" ? "I" : m[2]} ${plainVerb(lower(m[3]))}`, topicId: "past_simple", noteTr: "Did ve does'tan sonra fiil yalın kalır.",
+  },
+  {
+    find: /\bI\s+(?:don['’]?t|do\s+not)\s+(saw|heard|ate|went|took|knew|said|did|came|slept)\b/i,
+    fix: (m) => `I didn't ${{ slept: "sleep" }[lower(m[1])] ?? plainVerb(lower(m[1]))}`, topicId: "past_simple", noteTr: "Geçmişte didn't ve yalın fiil kullanılır.",
+  },
+  {
+    find: re(`${START}are\\s+you\\s+(know|have|want|need|like|see|hear|understand|think)\\b`),
+    fix: (m) => `do you ${lower(m[1])}`, topicId: "present_simple", noteTr: "Bu fiillerle soru do ile kurulur.",
+  },
+  {
+    find: /(?<!\bhow\s+(?:fast|well|loud|slowly)\s)\b(you|they|we)(?:['’]re|\s+are)\s+(speak|talk|work|sing|look|know|want|have|need|lie|cry|say|go|come)\b/i,
+    fix: (m) => `${m[1]} ${lower(m[2])}`, topicId: "present_simple", noteTr: "Yalın fiilden önce are gelmez.",
+  },
+  {
+    find: /\bI\s+have\s+(hungry|thirsty|cold|tired|afraid|sleepy|sick)\b(?!\s+[a-z]*(?:hands?|feet|child|water)\b)/i,
+    fix: (m) => `I'm ${lower(m[1])}`, topicId: "to_be", noteTr: "Sıfatla have değil am kullanılır.",
+  },
+  {
+    find: /\b(afraid|scared)\s+from\b/i, fix: (m) => `${lower(m[1])} of`, topicId: null, noteTr: "Afraid'den sonra of gelir.",
+  },
+  {
+    find: /\bI(['’]?m|\s+am)\s+look(?:ing)?\s+(?!like\b|at\b|for\b)(?:a\s+)?(job|work)\b/i,
+    fix: (m) => `I'm looking for ${lower(m[2]) === "job" ? "a job" : "work"}`, topicId: "present_continuous", noteTr: "Aramak look for ile söylenir.",
+  },
+  {
+    find: /\b(?:listen(?:ed)?)\s+(a\s+(?:voice|child|sound|noise))\b/i,
+    fix: (m) => `${/^listened/i.test(m[0]) ? "heard" : "hear"} ${lower(m[1])}`, topicId: null, noteTr: "Kulağına gelen ses için hear kullanılır.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*|\b(?:because|but|and)\s+)its\s+(?=(?:a|an|the|too|very|so|not|heavy|cold|ok|good|bad|strange|dangerous|moving|hard|far|old|nothing|me|my|your)\b)/i,
+    fix: () => "it's", topicId: null, noteTr: "\"O ... dır\" anlamında it's yazılır.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*|\b(?:because|but|and)\s+)thats\b/i, fix: () => "that's", topicId: null, noteTr: "Kısaltmada kesme işareti gerekir.",
+  },
+  {
+    find: re(`${START}lets\\s+(go|run|do|talk|see|start|hide|work|eat|leave|wait)\\b`), fix: (m) => `let's ${lower(m[1])}`, topicId: null, noteTr: "\"Hadi\" anlamında let's yazılır.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*)I\s+(?:don['’]t|dont|do\s+not)\s+want\s*(?=[.!?]|$)/i, fix: () => "I don't want to", topicId: null, noteTr: "Want tek başına kalmaz: want to ya da want it.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*)my\s+name\s+(?!is\b|isn\b|was\b|and\b|on\b|in\b|means?\b)([a-zçğıöşü]+)\s*(?=[.!?,]|$)/i,
+    fix: (m) => `my name is ${m[1]}`, topicId: "to_be", noteTr: "İsimden önce is gerekir.",
+  },
+  {
+    find: re(`(?<=^|[.!?,]\\s*|\\bbecause\\s+)(he|she|the\\s+(?:merchant|priest|woman|boy|child)|merchant|priest(?!\\s+help))\\s+(${SAYS})\\b(?![^.!?]*\\b(?:yesterday|last|ago|before)\\b)`),
+    fix: (m) => `${/^(?:merchant|priest)$/i.test(m[1]!) ? "the " : ""}${lower(m[1])} ${thirdPerson(lower(m[2]))}`, topicId: "present_simple", noteTr: "Tek bir kişi için fiile -s gelir.",
+  },
+  {
+    find: /(?<=^|[.!?,]\s*|\b(?:why|because)\s+)people\s+(cries|goes|knows|says|wants|looks|comes)\b/i,
+    fix: (m) => `people ${plainVerb(lower(m[1])).replace(/ie$/, "y")}`, topicId: "present_simple", noteTr: "People çoğuldur, fiil -s almaz.",
+  },
+  {
+    find: /\bspeak\s+english\s+(?:a\s+)?little\b(?!\s+bit)/i, fix: () => "speak a little English", topicId: null, noteTr: "A little, English'ten önce gelir.",
+  },
+  {
+    find: /\b(sing|sang|sings|speak|work|sleep)\s+((?:very|so|really)\s+)?(beautiful|bad|quiet|quick|slow)(?=\s*(?:[.!?,]|$))/i,
+    fix: (m) => `${lower(m[1])} ${lower(m[2])}${lower(m[3])}ly`, topicId: null, noteTr: "Fiili anlatan sözcük -ly alır.",
+  },
+  {
+    find: /\b(I|he|she)\s+was\s+sleep\b/i, fix: (m) => `${m[1]} was asleep`, topicId: null, noteTr: "Uykuda olmak asleep ile söylenir.",
+  },
+  {
+    find: /\bis\s+there\s+other\s+(door|way|room|job|work)\b/i, fix: (m) => `is there another ${lower(m[1])}`, topicId: null, noteTr: "Tek bir başka şey için another denir.",
+  },
+  {
+    find: /\bI(?:['’]?m|\s+am)\s+work\s+(here|there|hard|for|in|with)\b/i, fix: (m) => `I work ${lower(m[1])}`, topicId: "present_simple", noteTr: "Yalın fiilden önce am gelmez.",
+  },
   {
     find: re(`${START}(what|why|where|who|how)\\s+I(?:['’]?m|\\s+am)?\\s+(${ING})\\b(?=[^.!?]*\\?|\\s+here\\s*$|\\s*$)`),
     fix: (m) => `${m[1]} am I ${m[2]}`, topicId: "question_words", noteTr: "Soruda am özneden önce gelir.",
@@ -140,7 +259,7 @@ const PATTERNS: Pattern[] = [
     fix: (m) => `${m[1]}${m[2]} ${/^o/i.test(m[3]!) ? "an" : "a"} ${lower(m[3])} ${lower(m[4])}`, topicId: null, noteTr: "Tek bir kişi ya da şeyden önce a gelir.",
   },
   {
-    find: /(?<!\bwhat\s+)\b(I)(['’]m|\s+am)\s+(student|teacher|doctor|worker|farmer|soldier|stranger|foreigner|merchant|engineer|man|woman|good\s+(?:man|person|worker)|strong\s+(?:man|person)|hard\s+worker)\b(?!['’])/i,
+    find: /(?<!\bwhat\s+)\b(I)(['’]m|\s+am)\s+(student|teacher|doctor|worker|thief|liar|spy|priest|guard|friend|farmer|soldier|stranger|foreigner|merchant|engineer|man|woman|good\s+(?:man|person|worker)|strong\s+(?:man|person)|hard\s+worker)\b(?!['’])/i,
     fix: (m) => `I${m[2]} ${/^e/i.test(m[3]!) ? "an" : "a"} ${lower(m[3])}`, topicId: null, noteTr: "Meslek ve kişi adından önce a gelir.",
   },
   {

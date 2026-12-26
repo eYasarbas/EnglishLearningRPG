@@ -87,6 +87,8 @@ export function createApp(services: (env: unknown) => Services) {
     const body = NarrateRequest.safeParse(await c.req.json().catch(() => null));
     const world = body.success ? worlds[body.data.worldId] : undefined;
     if (!body.success || !world) return fail("invalid_request");
+    // The app is newer than this Worker. A scene without its people would be told wrong, so the app uses its own text.
+    if (body.data.castIds.some((id) => !world.characters.some((w) => w.id === id))) return fail("invalid_request");
     return finish(c, run(s, "narrate", body.data.requestId, {
       model: s.config.narrateModel, promptVersion: narrate.version,
       system: narrate.system(world), user: narrate.user(body.data, world), schema: NarrateResponse, maxTokens: 4000,

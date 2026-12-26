@@ -83,7 +83,7 @@ describe("requests", () => {
   it("rejects anything that is not a known request", async () => {
     const { post, pair, calls } = setup();
     const token = await pair();
-    for (const body of [null, {}, { ...narrateBody(), worldId: "other" }, { ...narrateBody(), outcome: "x".repeat(801) }]) {
+    for (const body of [null, {}, { ...narrateBody(), worldId: "other" }, { ...narrateBody(), outcome: "x".repeat(801) }, { ...narrateBody(), castIds: ["someone_new"] }]) {
       expect((await post("/v1/narrate", body, token)).status).toBe(400);
     }
     expect(calls).toHaveLength(0);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyEvents, findNarrationProblem, initialState, splitWords } from "@rpg/engine";
 import type { AuthoredBeats, GameEvent, Reply, SceneCard, World } from "@rpg/engine";
@@ -126,4 +127,12 @@ describe.each(Object.values(worlds))("$id", (world) => {
       });
     }
   });
+});
+
+/** A missing picture gives an empty screen without any error, so the names are compared here. */
+it.each(Object.values(worlds))("$id has a picture for every place and person", (world) => {
+  const art = (file: string) => readFileSync(new URL(`../../../apps/mobile/src/art/${file}.tsx`, import.meta.url), "utf8");
+  const missing = (ids: string[], source: string) => ids.filter((id) => !new RegExp(`\\b${id}: `).test(source));
+  expect(missing(world.locations.map((l) => l.id), art("places"))).toEqual([]);
+  expect(missing(world.characters.map((c) => c.id), art("people"))).toEqual([]);
 });

@@ -63,3 +63,6 @@ export const POINTING = {
     tell("Then the cart turns the corner."),
   ],
 };
+
+/** The player did not understand and wants to hear it again. */
+export const SAY_AGAIN = /\b(not|no) (\w+ )?understand\b|\bwhat do you mean\b|\bslowly\b|\brepeat\b|\b(say|tell) (it |that |me )*again\b|^(sorry |ok )?(what|pardon|excuse me|sorry|huh)\W*$/;

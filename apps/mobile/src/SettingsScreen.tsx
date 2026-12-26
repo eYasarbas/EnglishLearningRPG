@@ -1,11 +1,11 @@
 import { CefrLevel } from "@rpg/contracts";
 import type { UsageResponse } from "@rpg/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { ScrollViewInstance, TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cleanAddress, explain, pair, ProxyFailure, usage } from "./proxy";
-import { TEXT_SIZES } from "./settings";
+import { TEXT_SIZE_NAMES, TEXT_SIZES } from "./settings";
 import type { Settings } from "./settings";
 import { color, TOUCH } from "./theme";
 import { Button, Choices, Header } from "./ui";
@@ -20,6 +20,8 @@ export function SettingsScreen({ settings, unsaved, onChange, onBack }: {
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  /** Few players need this part, so it stays closed until it is asked for. */
+  const [open, setOpen] = useState(false);
   const [address, setAddress] = useState(settings.proxy?.url ?? "");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,14 +69,17 @@ export function SettingsScreen({ settings, unsaved, onChange, onBack }: {
         {unsaved && <Text style={styles.error} accessibilityLiveRegion="polite">Ayar telefona kaydedilemedi. Uygulama kapanınca eski hâline döner.</Text>}
         <View style={styles.group}>
           <Text style={styles.heading}>Yazı boyutu</Text>
-          <Choices options={TEXT_SIZES} value={settings.textSize as (typeof TEXT_SIZES)[number]} label={String}
+          <Choices options={TEXT_SIZES} value={settings.textSize as (typeof TEXT_SIZES)[number]} label={(s) => TEXT_SIZE_NAMES[s]}
             onChange={(textSize) => onChange({ textSize })} />
           <Text style={{ color: color.text, fontSize: settings.textSize }}>You look lost, stranger.</Text>
         </View>
 
         <View style={styles.group}>
-          <Text style={styles.heading}>Gelişmiş: yapay zekâ sunucusu</Text>
-          {proxy ? (
+          <Pressable style={styles.fold} accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
+            <Text style={styles.heading}>Gelişmiş: yapay zekâ sunucusu</Text>
+            <Text style={styles.heading}>{open ? "▴" : "▾"}</Text>
+          </Pressable>
+          {!open ? <Text style={styles.text}>{proxy ? "Bağlı" : "Bağlı değil. Hikâye hazır metinlerle oynanır."}</Text> : proxy ? (
             <>
               <Text style={styles.text}>Bağlı: {proxy.url}</Text>
               {message && <Text style={styles.error} accessibilityLiveRegion="polite">{message}</Text>}
@@ -111,6 +116,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.night },
   content: { padding: 20, gap: 32 },
   group: { gap: 12 },
+  fold: { minHeight: TOUCH, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   label: { color: color.text, fontSize: 16 },
   heading: { color: color.text, fontSize: 18, fontWeight: "700" },
   text: { color: color.muted, fontSize: 15, lineHeight: 22 },

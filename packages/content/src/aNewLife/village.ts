@@ -1,6 +1,6 @@
 import type { Beat, Expression } from "@rpg/contracts";
 import type { Condition, ConversationCard, GameEvent, Misheard, Opening, PlanCard, Reply, Topic } from "@rpg/engine";
-import { beats, flag, MERCHANT, merchant, reply, say, tell } from "./kit";
+import { beats, flag, merchant, MERCHANT, reply, say, SAY_AGAIN, tell } from "./kit";
 
 const WELL = "colette_01";
 const PRIEST = "martin_01";
@@ -85,7 +85,6 @@ export const theVillageAgain: PlanCard = {
 
 // -------------------------------------------------------------- the people
 
-const SAY_AGAIN = /\b(not|no) (\w+ )?understand\b|\bwhat do you mean\b|\bslowly\b|\brepeat\b|\b(say|tell) (it |that |me )*again\b|^(sorry |ok )?(what|pardon|excuse me|sorry|huh)\W*$/;
 const SILENCE = /\b(why|what)\b.*\b(quiet|silent|silence|stop(ped)?|afraid|scared|close|closed|closing|looking|look|staring|happened|happening|wrong|talk(ing)?|sing(ing)?)\b|\b(everyone|everybody|people|they|you) (is|are|was|were|all )?\s?(so |very )?(quiet|silent|afraid|scared|stopped)\b|\bwhat are (you|they|people) afraid of\b|\bclosed (the|their|all|your)\b|\b(are you|is everyone|are they) (afraid|scared)\b/;
 const HIM = /\b(merchant|cart|sacks?|(that|the|this|old) man|who is he|(about|of|know|trust|for|like|with) him|is he|he is|his (name|work|cart|sacks)|the salt|sells?)\b/;
 const BIRD = /\b(bird|wooden|toy|my pocket|half(?! (a |of (a |the )?)?(bread|coins?|soup|money)))\b|\b(look at|know|seen|what is) (this|it)\W*$|\blook at this\b/;

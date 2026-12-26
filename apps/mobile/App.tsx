@@ -9,6 +9,7 @@ import type { Settings } from "./src/settings";
 import { SettingsScreen } from "./src/SettingsScreen";
 import { StoryScreen } from "./src/StoryScreen";
 import { color } from "./src/theme";
+import { TextSize } from "./src/ui";
 
 /** Android can rebuild the screen while the app runs, for example when the font size changes. */
 let lastScreen: Screen = { name: "home" };
@@ -47,27 +48,29 @@ export default function App() {
   }, [screen, home]);
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="light" />
-      <View style={{ flex: 1, backgroundColor: color.night }}>
-        {settings && screen.name === "home" && (
-          <HomeScreen
-            world={world} onPlay={play}
-            onSettings={() => setScreen({ name: "settings" })}
-          />
-        )}
-        {settings && screen.name === "settings" && (
-          <SettingsScreen
-            settings={settings} unsaved={unsaved} onBack={home} onChange={change}
-          />
-        )}
-        {settings && screen.name === "story" && (
-          <StoryScreen
-            key={screen.run} world={world} settings={settings} startOver={screen.startOver}
-            onBack={home} onStartOver={() => play(true)}
-          />
-        )}
-      </View>
-    </SafeAreaProvider>
+    <TextSize value={settings?.textSize ?? 18}>
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <View style={{ flex: 1, backgroundColor: color.night }}>
+          {settings && screen.name === "home" && (
+            <HomeScreen
+              world={world} onPlay={play}
+              onSettings={() => setScreen({ name: "settings" })}
+            />
+          )}
+          {settings && screen.name === "settings" && (
+            <SettingsScreen
+              settings={settings} unsaved={unsaved} onBack={home} onChange={change}
+            />
+          )}
+          {settings && screen.name === "story" && (
+            <StoryScreen
+              key={screen.run} world={world} settings={settings} startOver={screen.startOver}
+              onBack={home} onStartOver={() => play(true)}
+            />
+          )}
+        </View>
+      </SafeAreaProvider>
+    </TextSize>
   );
 }

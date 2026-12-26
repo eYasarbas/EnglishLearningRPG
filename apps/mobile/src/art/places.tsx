@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
 import { BareTree, Barrel, Cart, Fade, Glow, House, Sack } from "./shapes";
 
@@ -43,6 +43,64 @@ const Market = ({ id }: { id: string }) => (
   </>
 );
 
+/** Whoever stands in the door is drawn before the things in front. */
+const Warehouse = ({ children }: { children?: ReactNode }) => (
+  <>
+    <Fade id="house-wall" list={[[0, "#14161E"], [0.5, "#2B2A30"], [1, "#0E0F14"]]} />
+    <Path d="M20 0 V420 M62 0 V420 M106 0 V420 M150 0 V420 M212 0 V420 M256 0 V420 M300 0 V420 M342 0 V420" stroke="#191A20" strokeWidth={4} />
+    <Path d="M-10 78 L180 14 L370 78 V94 L180 32 L-10 94Z M60 60 V380 H74 V56Z M288 56 V380 H302 V60Z" fill="#1A1614" />
+    <Rect x={138} y={122} width={86} height={224} fill="#0D0D11" /><Rect x={196} y={128} width={24} height={218} fill="#E8C48B" />
+    <Glow id="house-door" x={206} y={232} r={190} ry={210} color="#F2C987" strength={0.62} />
+    <Path d="M196 128 L220 128 L330 780 H60Z" fill="#F2C987" opacity={0.12} />
+    <Path d="M138 122 H196 V346 H138Z" fill="#2C211B" /><Path d="M152 122 V346 M170 122 V346 M138 172 H196 M138 296 H196" stroke="#19120F" strokeWidth={3} />
+    <Fade id="house-floor" y={346} height={434} list={[[0, "#3B3230"], [0.4, "#1D1B1F"], [1, "#0D0E12"]]} />
+    {children}
+    <Barrel x={24} y={366} size={1.25} /><Barrel x={82} y={352} size={0.95} color="#3F2E22" /><Barrel x={34} y={282} size={0.95} color="#3C2B20" />
+    <Barrel x={336} y={370} size={1.3} /><Barrel x={276} y={352} size={0.95} color="#3A2A1F" /><Barrel x={330} y={280} size={0.9} color="#3F2E22" />
+    <Sack x={262} y={398} size={1.1} />
+  </>
+);
+
+/** He fills the door. The light is behind him, so only his edges can be seen. */
+const Rolf = () => (
+  <G>
+    <Path d="M196 124 H224 V346 H196Z" fill="#E8C48B" />
+    <Path d="M96 366 Q92 232 116 206 Q136 190 160 186 L164 172 H196 L200 186 Q224 190 244 206 Q268 232 264 366Z" fill="#15131A" />
+    <Path d="M152 144 Q150 112 180 110 Q210 112 208 144 Q208 178 180 180 Q152 178 152 144Z" fill="#1B171C" />
+    <Path d="M150 136 Q152 104 180 103 Q208 104 210 136 Q180 122 150 136Z" fill="#0F0D12" />
+    <Path d="M208 142 Q210 176 186 180 M200 187 Q226 191 245 207 Q268 234 264 364" stroke="#F2C987" strokeOpacity={0.75} strokeWidth={3} fill="none" strokeLinecap="round" />
+    <Path d="M126 258 Q180 288 234 258 M124 274 Q180 304 236 274" stroke="#2A242B" strokeWidth={9} fill="none" strokeLinecap="round" />
+    <Path d="M170 143 h7 M188 143 h7" stroke="#D9A86A" strokeWidth={2.4} strokeLinecap="round" />
+  </G>
+);
+
+/** A guard with a spear. (x) is where he stands. */
+const Guard = ({ x, flip = false }: { x: number; flip?: boolean }) => (
+  <G transform={`translate(${x} 0) scale(${flip ? -1 : 1} 1)`}>
+    <Path d="M38 96 V420" stroke="#2A2322" strokeWidth={5} /><Path d="M38 66 L46 98 L38 106 L30 98Z" fill="#A9AFBA" />
+    <Path d="M-40 420 Q-44 262 -26 238 L-8 226 H8 L26 238 Q42 262 38 420Z" fill="#5B2F2F" />
+    <Path d="M-26 238 Q0 262 26 238 L22 300 Q0 316 -22 300Z" fill="#757C88" /><Path d="M0 250 V310" stroke="#535965" strokeWidth={3} />
+    <Path d="M24 246 Q42 262 40 292 L28 296 Q30 270 20 258Z" fill="#4A2527" />
+    <Path d="M-15 196 Q-16 226 0 230 Q16 226 15 196Z" fill="#BE9271" />
+    <Path d="M-24 202 Q-22 164 0 160 Q22 164 24 202 Q0 192 -24 202Z" fill="#8C939F" /><Path d="M-30 204 Q0 190 30 204 Q0 198 -30 204Z" fill="#5E6470" />
+    <Path d="M-8 206 h5 M4 206 h5" stroke="#241A18" strokeWidth={2.6} strokeLinecap="round" /><Path d="M-6 220 h12" stroke="#5A3A30" strokeWidth={2.6} />
+  </G>
+);
+
+const Street = ({ children }: { children?: ReactNode }) => (
+  <>
+    <Village id="street" />
+    <Cobbles id="street" />
+    <House x={96} y={312} w={58} h={72} wall="#857A74" roof="#4C4550" timber="#4A4043" />
+    <House x={222} y={312} w={58} h={78} wall="#80746D" roof="#4A434D" timber="#4A4043" lit={[0]} />
+    <House x={-58} y={342} w={148} h={190} wall="#8A7867" roof="#3B3138" timber="#372B29" />
+    <House x={282} y={346} w={148} h={204} wall="#79695E" roof="#352C34" timber="#322726" />
+    <Path d="M90 206 L122 210 L120 232 L92 230Z" fill="#4D3A2C" /><Path d="M88 204 H124" stroke="#241D1D" strokeWidth={3} />
+    <Path d="M98 224 q8 -12 16 0" stroke="#C9A25E" strokeWidth={2.4} fill="none" />
+    {children}
+  </>
+);
+
 /** Backgrounds by location id. */
 export const PLACES: Record<string, ReactElement> = {
   village_road: (
@@ -63,18 +121,8 @@ export const PLACES: Record<string, ReactElement> = {
       <BareTree x={338} y={350} size={0.95} color="#2B2830" flip />
     </>
   ),
-  village_street: (
-    <>
-      <Village id="street" />
-      <Cobbles id="street" />
-      <House x={96} y={312} w={58} h={72} wall="#857A74" roof="#4C4550" timber="#4A4043" />
-      <House x={222} y={312} w={58} h={78} wall="#80746D" roof="#4A434D" timber="#4A4043" lit={[0]} />
-      <House x={-58} y={342} w={148} h={190} wall="#8A7867" roof="#3B3138" timber="#372B29" />
-      <House x={282} y={346} w={148} h={204} wall="#79695E" roof="#352C34" timber="#322726" />
-      <Path d="M90 206 L122 210 L120 232 L92 230Z" fill="#4D3A2C" /><Path d="M88 204 H124" stroke="#241D1D" strokeWidth={3} />
-      <Path d="M98 224 q8 -12 16 0" stroke="#C9A25E" strokeWidth={2.4} fill="none" />
-    </>
-  ),
+  village_street: <Street />,
+  village_guards: <Street><Guard x={62} /><Guard x={300} flip /></Street>,
   the_well: (
     <>
       <Village id="well" />
@@ -153,21 +201,8 @@ export const PLACES: Record<string, ReactElement> = {
       <Path d="M64 380 l22 -5 l5 14 l-22 6z" fill="#E7DCC3" /><Path d="M72 378 l5 14" stroke="#B9AB8C" strokeWidth={1.6} />
     </>
   ),
-  warehouse: (
-    <>
-      <Fade id="house-wall" list={[[0, "#14161E"], [0.5, "#2B2A30"], [1, "#0E0F14"]]} />
-      <Path d="M20 0 V420 M62 0 V420 M106 0 V420 M150 0 V420 M212 0 V420 M256 0 V420 M300 0 V420 M342 0 V420" stroke="#191A20" strokeWidth={4} />
-      <Path d="M-10 78 L180 14 L370 78 V94 L180 32 L-10 94Z M60 60 V380 H74 V56Z M288 56 V380 H302 V60Z" fill="#1A1614" />
-      <Rect x={138} y={122} width={86} height={224} fill="#0D0D11" /><Rect x={196} y={128} width={24} height={218} fill="#E8C48B" />
-      <Glow id="house-door" x={206} y={232} r={190} ry={210} color="#F2C987" strength={0.62} />
-      <Path d="M196 128 L220 128 L330 780 H60Z" fill="#F2C987" opacity={0.12} />
-      <Path d="M138 122 H196 V346 H138Z" fill="#2C211B" /><Path d="M152 122 V346 M170 122 V346 M138 172 H196 M138 296 H196" stroke="#19120F" strokeWidth={3} />
-      <Fade id="house-floor" y={346} height={434} list={[[0, "#3B3230"], [0.4, "#1D1B1F"], [1, "#0D0E12"]]} />
-      <Barrel x={24} y={366} size={1.25} /><Barrel x={82} y={352} size={0.95} color="#3F2E22" /><Barrel x={34} y={282} size={0.95} color="#3C2B20" />
-      <Barrel x={336} y={370} size={1.3} /><Barrel x={276} y={352} size={0.95} color="#3A2A1F" /><Barrel x={330} y={280} size={0.9} color="#3F2E22" />
-      <Sack x={262} y={398} size={1.1} />
-    </>
-  ),
+  warehouse: <Warehouse />,
+  warehouse_guarded: <Warehouse><Rolf /></Warehouse>,
   inn_yard: (
     <>
       <Fade id="yard-sky" height={360} list={[[0, "#0F1530"], [0.6, "#2B3556"], [1, "#55567A"]]} />

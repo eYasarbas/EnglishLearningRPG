@@ -1,7 +1,20 @@
+import { createContext, useContext, useRef } from "react";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { color, TOUCH } from "./theme";
+
+/** The letters of the story, as the player set them. Everything next to the story follows. */
+export const TextSize = createContext(18);
+export const useTextSize = () => useContext(TextSize);
+
+const SETTLE_MS = 350;
+/** Drops a tap that was meant for what stood here a moment ago. "shown" names what stands here now. */
+export function useSettled(shown: unknown): (work: () => void) => () => void {
+  const last = useRef({ shown, at: Date.now() });
+  if (last.current.shown !== shown) last.current = { shown, at: Date.now() };
+  return (work) => () => { if (Date.now() - last.current.at >= SETTLE_MS) work(); };
+}
 
 export function Button({ label, onPress, kind = "primary", disabled = false, style }: {
   label: string;
@@ -10,6 +23,7 @@ export function Button({ label, onPress, kind = "primary", disabled = false, sty
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const fontSize = Math.min(useTextSize() - 2, 20);
   return (
     <Pressable
       accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
@@ -18,7 +32,7 @@ export function Button({ label, onPress, kind = "primary", disabled = false, sty
         (pressed || disabled) && styles.dim, style,
       ]}
     >
-      <Text style={[styles.label, kind === "primary" && { color: color.onGold }]}>{label}</Text>
+      <Text style={[styles.label, { fontSize }, kind === "primary" && { color: color.onGold }]}>{label}</Text>
     </Pressable>
   );
 }

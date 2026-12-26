@@ -40,9 +40,17 @@ export function lookUp(world: World, text: string): Required<Omit<Piece, "text">
   return null;
 }
 
+/** Texts already cut. The screen draws the same ones again and again. */
+const cut = new WeakMap<World, Map<string, Piece[]>>();
+
 /** Cuts a text into pieces that can be tapped and the text between them. */
 export function splitWords(world: World, text: string): Piece[] {
+  let texts = cut.get(world);
+  if (!texts) cut.set(world, texts = new Map());
+  const known = texts.get(text);
+  if (known) return known;
   const pieces: Piece[] = [];
+  texts.set(text, pieces);
   let end = 0;
   for (const match of text.matchAll(finder(world))) {
     const found = lookUp(world, match[0]);

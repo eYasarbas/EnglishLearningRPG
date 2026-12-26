@@ -1,9 +1,9 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { allHold, GameSession, openStore } from "@rpg/engine";
-import type { GameState, Performer, SessionOptions, SqlDatabase } from "@rpg/engine";
+import type { GameState, Performer, SavedCampaign, SessionOptions, SqlDatabase } from "@rpg/engine";
 import { InterpretRequest, NarrateRequest } from "@rpg/contracts";
 import type { NarrateResponse } from "@rpg/contracts";
 import { aNewLife as world } from "./aNewLife";
@@ -16,6 +16,9 @@ const good: NarrateResponse = {
   beats: [{ kind: "line", characterId: "merchant_01", expression: "neutral", text: "Come with me." }],
   hintStarters: ["Yes, I..."],
 };
+
+const folders = mkdtempSync(join(tmpdir(), "rpg-"));
+afterAll(() => rmSync(folders, { recursive: true }));
 
 describe("a whole game without a model", () => {
   it("plays to the end and survives a restart after every turn", async () => {
@@ -69,6 +72,7 @@ describe("a whole game without a model", () => {
 
     game = await reopen();
     expect(game.chapterOver).toBe(true);
+    expect(game.turns.at(-1)!.from, "the picture changes with the text").toEqual({ locationId: "warehouse_guarded", money: 11 });
     expect(game.state.flags).toMatchObject({ hired: true, knows_back_door: true, found_the_line: true, confronted: true });
     expect(world.ending.variants.find((v) => allHold(v.when, game.state))?.id).toBe("guards_yes");
     // Ten, and one paid before the work.
@@ -87,7 +91,7 @@ describe("a whole game without a model", () => {
 describe("when something goes wrong", () => {
   it("keeps no half turn if the app dies at any database write", async () => {
     for (let failAt = 1; failAt < 40; failAt++) {
-      const db = nodeDatabase(join(mkdtempSync(join(tmpdir(), "rpg-")), "game.db"));
+      const db = nodeDatabase(join(folders, `${failAt}.db`));
       const game = await GameSession.start(await options(db));
       let writes = 0;
       let died = false;
@@ -326,5 +330,44 @@ describe("when something goes wrong", () => {
     const results = await Promise.allSettled([game.say("Yes"), game.say("Yes")]);
     expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect(game.turns).toHaveLength(2);
+  });
+});
+
+/** Real saves, written by the engine and the content of version 0.3.0. */
+describe("a save from 0.3.0", () => {
+  const saves = JSON.parse(readFileSync(new URL("./saves-0.3.0.json", import.meta.url), "utf8")) as Record<string, SavedCampaign>;
+  it.each(Object.keys(saves))("goes on to an ending: %s", async (name) => {
+    const store = await openStore(nodeDatabase());
+    const { id, worldId, state, turns } = saves[name]!;
+    await store.create({ id, worldId, state });
+    for (const [i, turn] of turns.entries()) await store.commitTurn(id, i + 1, turn, [], state);
+    const game = (await GameSession.resume({ world, store, performer: null, level: "A2", newId, grammarTopicIds: [] }))!;
+    expect(game.turns).toHaveLength(turns.length);
+    for (let i = 0; i < 80 && !game.chapterOver; i++) {
+      const { card } = game;
+      if (!card) await game.continueStory();
+      else if (card.interaction === "document") await game.tapLine(card.document.lines[i % card.document.lines.length]!.id);
+      else if (card.interaction === "day_plan") await game.goTo(game.places.at(-1)!.id);
+      else await game.say(["Ok, deal.", "No, nothing. Goodbye.", "Let's run to the forest.", "I'll tell Rolf that there is a fire."][i % 4]!);
+    }
+    expect(game.chapterOver).toBe(true);
+    expect(world.ending.variants.some((v) => allHold(v.when, game.state))).toBe(true);
+  });
+});
+
+describe("while the text of a saved result is on its way", () => {
+  it("says where the player was, so that the screen gives nothing away", async () => {
+    const db = nodeDatabase();
+    let told: () => void = () => undefined;
+    const waiting = new Promise<NarrateResponse>((resolve) => { told = () => resolve(good); });
+    const game = await GameSession.start(await options(db));
+    await game.say("Yes, I need work.");
+    game.configure({ level: "A2", performer: { interpret: async () => reading({ intent: "accept" }), narrate: () => waiting } });
+    const going = game.continueStory();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(game.turns.at(-1)!.beats).toBeNull();
+    told();
+    await going;
+    expect(game.turns.at(-1)!.beats).not.toBeNull();
   });
 });

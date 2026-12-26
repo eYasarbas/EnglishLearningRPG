@@ -9,15 +9,10 @@ import { color } from "./theme";
 export type OnWord = (word: Required<Piece>, sentence: string) => void;
 /** Words the player has looked up before. */
 export type Looked = ReadonlySet<string>;
+/** What every text with tappable words needs. */
+export interface Reading { world: World; size: number; looked: Looked; onWord: OnWord }
 
-export const BeatText = memo(function BeatText({ world, beat, size, past, looked, onWord }: {
-  world: World;
-  beat: Beat;
-  size: number;
-  past: boolean;
-  looked: Looked;
-  onWord: OnWord;
-}) {
+export const BeatText = memo(function BeatText({ world, beat, size, past, looked, onWord }: Reading & { beat: Beat; past: boolean }) {
   const name = world.characters.find((c) => c.id === beat.characterId)?.name;
   return (
     <View style={past && styles.past}>
@@ -29,41 +24,41 @@ export const BeatText = memo(function BeatText({ world, beat, size, past, looked
   );
 });
 
-/** Every word can be tapped. Only the ones worth learning are marked. */
-export function Words({ world, text, looked, onWord }: { world: World; text: string; looked: Looked; onWord: OnWord }) {
+/** Every word can be tapped. Only the ones worth learning are marked, and only those are links for a screen reader. */
+export function Words({ world, text, looked, onWord }: Omit<Reading, "size"> & { text: string }) {
   return splitWords(world, text).map((piece, i) => (!piece.meaning ? piece.text : (
     <Text
       key={i} style={looked.has(piece.key!) ? styles.looked : piece.marked && styles.word}
-      onPress={() => onWord(piece as Required<Piece>, text)} accessibilityHint="Türkçesini gösterir"
+      onPress={() => onWord(piece as Required<Piece>, text)}
+      {...(piece.marked && { accessibilityRole: "link" as const, accessibilityHint: "Türkçesini gösterir" })}
     >{piece.text}</Text>
   )));
 }
 
-export function PlayerLine({ world, turn, size }: { world: World; turn: Turn; size: number }) {
+/** What the player said, with a short correction or another way to say it. */
+export const PlayerLine = memo(function PlayerLine({ world, turn, size, looked, onWord }: Reading & { turn: Turn }) {
   const { corrected, issues } = turn.language ?? { corrected: null, issues: [] };
-  const card = world.cards.find((c) => c.id === turn.cardId);
-  const { notEnglish } = (card && "misheard" in card && card.misheard) || world.misheard;
-  const small = { fontSize: size - 4, lineHeight: Math.round((size - 4) * 1.4) };
+  const small = [styles.correction, { fontSize: size - 4, lineHeight: Math.round((size - 4) * 1.4) }];
+  const good = (text: string) => <Text style={styles.corrected}><Words world={world} text={text} looked={looked} onWord={onWord} /></Text>;
   return (
     <View style={styles.player}>
       <Text style={[styles.playerText, { fontSize: size - 1 }]}>{turn.playerText}</Text>
-      {(corrected || issues.length > 0) && (
-        <Text style={[styles.correction, small]}>
-          {corrected
-            ? <>Doğrusu: <Text style={styles.corrected}>{corrected}</Text>{issues[0] && `\n${issues[0].noteTr}`}</>
-            : issues.map((issue, i) => (
-              <Text key={issue.quote}>
-                {i > 0 && "\n"}{issue.quote} → <Text style={styles.corrected}>{issue.fix}</Text>{`\n${issue.noteTr}`}
-              </Text>
-            ))}
-        </Text>
+      {corrected && (
+        <Text style={small}>{notEnglish(world, turn) ? "İngilizcesi" : "Doğrusu"}: {good(corrected)}{issues[0] && `\n${issues[0].noteTr}`}</Text>
       )}
-      {!corrected && turn.outcome === notEnglish.outcome && <Text style={[styles.correction, small]}>Kısa bir İngilizce cümle dene.</Text>}
-      {turn.saying && (
-        <Text style={[styles.correction, small]}>Şöyle de denir: <Text style={styles.corrected}>{turn.saying}</Text></Text>
-      )}
+      {!corrected && issues.map((issue) => (
+        <Text key={issue.quote} style={small}>{issue.quote} → {good(issue.fix)}{`\n${issue.noteTr}`}</Text>
+      ))}
+      {!corrected && notEnglish(world, turn) && <Text style={small}>Kısa bir İngilizce cümle dene.</Text>}
+      {turn.saying && <Text style={small}>Şöyle de denir: {good(turn.saying)}</Text>}
     </View>
   );
+});
+
+/** The player answered in another language. What stands beside it is a translation and no correction. */
+export function notEnglish(world: World, turn: Turn): boolean {
+  const card = world.cards.find((c) => c.id === turn.cardId);
+  return turn.outcome === ((card && "misheard" in card && card.misheard) || world.misheard).notEnglish.outcome;
 }
 
 /** What the turn changed for good, such as money or what somebody knows now. */
@@ -79,7 +74,7 @@ export function Changes({ turn, size }: { turn: Turn; size: number }) {
 }
 
 const styles = StyleSheet.create({
-  past: { opacity: 0.62 },
+  past: { opacity: 0.78 },
   name: { color: color.gold, fontWeight: "700", marginBottom: 2 },
   line: { color: color.text },
   narration: { fontStyle: "italic", color: "#D5D3CC" },

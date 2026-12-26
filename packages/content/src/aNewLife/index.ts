@@ -21,26 +21,25 @@ export const aNewLife: World = {
     {
       id: MERCHANT,
       name: "The merchant",
-      defaultExpression: "neutral",
       persona:
         "A travelling merchant, about fifty, with a grey beard and a good brown coat. Friendly on the surface, " +
         "always counting. Speaks in short, dry sentences. Dislikes questions and looks over his shoulder often. " +
         "He never begs and rarely says thank you.",
     },
     {
-      id: "colette_01", name: "Colette", defaultExpression: "concerned",
+      id: "colette_01", name: "Colette",
       persona: "A washerwoman, about thirty, with red hands. She loves to sing. Now she whispers and looks around. Kind to people who help her.",
     },
     {
-      id: "martin_01", name: "Father Martin", defaultExpression: "neutral",
+      id: "martin_01", name: "Father Martin",
       persona: "The old priest of the village, thin, with shaking hands. Gentle and slow, with dry humour. He is ashamed that he stayed silent.",
     },
     {
-      id: "jeanne_01", name: "Jeanne", defaultExpression: "happy",
+      id: "jeanne_01", name: "Jeanne",
       persona: "The innkeeper, about forty, loud and quick. She jokes about money and calls people 'love'. She sees everything and says half of it.",
     },
     {
-      id: "perrin_01", name: "Perrin", defaultExpression: "concerned",
+      id: "perrin_01", name: "Perrin",
       persona: "Nine years old, small, brave and very tired. Speaks in very short sentences. Trusts the wooden bird more than people.",
     },
   ],
@@ -51,6 +50,8 @@ export const aNewLife: World = {
     { id: "the_church", name: "The church", description: "a small cold church, candles, one coloured window" },
     { id: "the_inn", name: "The inn", description: "a warm low room with a fire, a big pot of soup and wooden tables" },
     { id: "warehouse", name: "Warehouse", description: "a dark warehouse full of barrels, light falls through a crack in the wall" },
+    { id: "warehouse_guarded", name: "Warehouse", description: "a dark warehouse full of barrels, a very big man stands in the only open door" },
+    { id: "village_guards", name: "Village street", description: "a narrow street of stone houses, two guards with spears" },
     { id: "inn_yard", name: "Behind the inn", description: "a dark yard behind the inn in the evening, a cart, one lit window" },
     { id: "forest", name: "The forest", description: "a dark forest at dusk, a narrow path, the village far behind" },
     { id: "cell", name: "A locked room", description: "a small stone room with a barred window" },

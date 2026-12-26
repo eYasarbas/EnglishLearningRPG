@@ -2,9 +2,6 @@ import type { Beat, Expression, InterpretResponse } from "@rpg/contracts";
 
 export type Slot = "morning" | "noon" | "evening";
 export type Axis = "trust" | "fear" | "respect";
-export type Interaction =
-  | "conversation" | "negotiation" | "document" | "overheard"
-  | "observation" | "contradiction" | "day_plan" | "decision";
 
 /** Every change to the world is one of these. Only the rules create them. */
 export type GameEvent =
@@ -214,7 +211,6 @@ export interface CharacterDef {
   name: string;
   /** Sent to the narrator. No secrets. */
   persona: string;
-  defaultExpression: Expression;
 }
 
 export interface FactDef {

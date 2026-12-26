@@ -55,11 +55,17 @@ npx wrangler secret put TOKEN_SECRET    # en az 32 rastgele karakter
 npm run deploy
 ```
 
-Sonra uygulamada **Ayarlar > Yapay zekâ sunucusu** bölümüne Worker adresini ve `PAIRING_CODE` değerini yaz.
+Uygulamayı her güncellediğinde `npm run deploy` komutunu yeniden çalıştır. Eski sunucu yeni karakterleri tanımaz ve o sahneler hazır metinle oynanır.
+
+Sonra uygulamada **Ayarlar > Gelişmiş: yapay zekâ sunucusu** bölümüne Worker adresini ve `PAIRING_CODE` değerini yaz.
 
 Harcama sınırı `wrangler.jsonc` içindedir: varsayılan günde 2, ayda 40 dolar. Sınır dolunca sunucu yeni çağrı yapmaz. `TOKEN_VERSION` değerini artırıp yeniden yayınlamak bütün telefonların bağlantısını keser. Anthropic panelinden de bir harcama sınırı koy.
 
 Yerelde denemek için `.dev.vars.example` dosyasını `.dev.vars` olarak kopyala, sonra `npm run migrate:local` ve `npm run dev` çalıştır.
+
+## Kayıtlar
+
+Hikâye, kelime defteri ve cevaplar yalnızca telefonda durur. Android yedeklemesi açıktır (`allowBackup`), bu yüzden telefon değişince kayıt Google yedeğinden geri gelir. Sunucu bağlantısı şifreli durur ve yeni telefonda yeniden kurulur.
 
 ## Denetimler
 

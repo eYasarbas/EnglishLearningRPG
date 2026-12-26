@@ -24,17 +24,23 @@ export function HomeScreen({ world, onPlay, onSettings }: {
     gameStore().then((s) => s.latest(world.id)).then(setSaved, () => setFailed(true));
   }, [world]);
 
+  const [found] = useState(() => readEndings(world.id).length);
+  // The cover shows where the player left the story, with whoever spoke last there.
+  const lastTurn = saved?.turns.findLast((t) => t.beats !== null);
+  const speaker = saved?.turns.filter((t) => t.cardId === lastTurn?.cardId).flatMap((t) => t.beats ?? []).findLast((b) => b.kind === "line");
+  const moved = lastTurn?.from && lastTurn.from.locationId !== saved?.state.locationId;
+  const cover = saved ? { locationId: saved.state.locationId, characterId: moved ? null : speaker?.characterId ?? null, mood: speaker?.expression ?? "neutral" } : world.cover;
   const lastCard = world.cards.find((c) => c.id === saved?.turns.at(-1)?.cardId);
   const finished = saved && !saved.state.scene && !pickNextCard(saved.state, world.cards);
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 20, gap: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }}>
       <Text style={styles.heading}>Hikâyeler</Text>
       <View style={styles.card}>
-        <View style={styles.cover}><Cover {...world.cover} /></View>
+        <View style={styles.cover}>{saved !== undefined && <Cover {...cover} />}</View>
         <View style={styles.body}>
           <Text style={styles.title}>{world.title}</Text>
           <Text style={styles.text}>
-            {finished ? `${world.ending.titleTr}. Bulduğun sonlar: ${readEndings(world.id).length} / ${world.ending.variants.length}` : lastCard ? `Kaldığın yer: ${lastCard.title}` : world.introTr}
+            {finished ? `${world.ending.titleTr}. Bulduğun sonlar: ${found} / ${world.ending.variants.length}` : lastCard ? `Kaldığın yer: ${lastCard.title}` : world.introTr}
           </Text>
           {failed && <Text style={styles.error}>Kayıt açılamadı. Uygulamayı kapatıp yeniden aç.</Text>}
           {saved === null && <Button label="Başla" onPress={() => onPlay(false)} />}

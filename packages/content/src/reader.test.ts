@@ -277,6 +277,13 @@ describe("corrections without a model", () => {
     ["i want go home", ["i want go", "I want to go"]], ["i am not understand", ["i am not understand", "I don't understand"]],
     ["Sack is move", ["Sack is move", "Sack is moving"]], ["I not remember", ["I not remember", "I don't remember"]],
     ["The sacks very heavy", ["The sacks very heavy", "The sacks are very heavy"]],
+    ["Why you didnt help me?", ["Why you didnt help", "Why didn't you help"]], ["Where we can go?", ["Where we can go", "Where can we go"]],
+    ["Where the church is?", ["Where the church is", "Where is the church"]], ["Why people afraid?", ["Why people afraid", "Why are people afraid"]],
+    ["There is six sacks", ["There is six sacks", "There are six sacks"]], ["There is child", ["There is child", "There is a child"]],
+    ["Did you saw it?", ["Did you saw", "Did you see"]], ["I don't saw it", ["I don't saw", "I didn't see"]], ["Are you know him?", ["Are you know", "Do you know"]],
+    ["I have hungry", ["I have hungry", "I'm hungry"]], ["I'm looking a job", ["I'm looking a job", "I'm looking for a job"]], ["Its heavy", ["Its", "It's"]],
+    ["My name Ali", ["My name Ali", "My name is Ali"]], ["He sell salt", ["He sell", "He sells"]], ["Why you stop singing?", ["Why you stop singing", "Why did you stop singing"]],
+    ["Why he don't sleep?", ["Why he don't sleep", "Why doesn't he sleep"]], ["You sing very beautiful", ["sing very beautiful", "sing very beautifully"]],
   ])("%s", (text, [quote, fix]) => {
     const { corrected, issues } = findMistakes(text);
     expect(corrected).toBeNull();
@@ -292,6 +299,8 @@ describe("corrections without a model", () => {
     "I want him to stay and he wants money", "When I am tired, I sleep.", "There are a lot of sacks.", "I want to help.",
     "Can you tell me what I'm doing here?", "That is why I am asking", "Do you know who I am working for?", "How many heavy sacks?", "He come yesterday",
     "I know how far it is.", "You have a good horse.", "You have a horse, right?", "He is a bad man.", "It is a work of art.", "I am going.", "This is poor man's bread.", "I need help.", "I'm not like you.",
+    "What I can do is help.", "I know where the church is.", "I know why you didn't help.", "Tell me what I can do.", "What you say is right.", "Priest, help us!",
+    "I can help him carry it.", "When you see him, run.", "Its leg is broken.", "I have cold hands.", "I don't want it.", "Make him go.", "Who do you want?",
   ])("leaves alone: %s", (text) => expect(findMistakes(text).issues).toEqual([]));
 });
 

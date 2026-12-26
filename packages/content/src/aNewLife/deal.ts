@@ -1,6 +1,6 @@
 import type { Beat } from "@rpg/contracts";
 import type { NegotiationCard, Opening } from "@rpg/engine";
-import { tell, sound, beats, MERCHANT, merchant, trust, flag, reply, PRICE_HINTS, SACK_HINTS, WORK_HINTS } from "./kit";
+import { beats, flag, merchant, MERCHANT, PRICE_HINTS, reply, SACK_HINTS, SAY_AGAIN, sound, tell, trust, WORK_HINTS } from "./kit";
 import { NOT_VISITING, VILLAGE_DONE } from "./village";
 
 /** What he says first, and what he offers, depends on what the player did in the village. */
@@ -76,7 +76,7 @@ export const theDeal: NegotiationCard = {
     },
     {
       id: "dont_understand", hint: "The player does not understand the merchant.",
-      pattern: /\b(not|no) (\w+ )?understand\b|\bwhat do you mean\b|\bslowly\b|\brepeat\b|\b(say|tell) (it |that |me )*again\b|^(sorry |ok )?(what|pardon|excuse me|sorry|huh)\W*$/,
+      pattern: SAY_AGAIN,
       replies: [reply("The merchant repeats his offer of {offer} coins in very simple words.", [beats([
         merchant("neutral", "Simple words, then. You carry six sacks. I give you {offer} coins."),
       ], ["Yes, that's...", "No, it's not...", "I want..."])], { question: "Good?" })],

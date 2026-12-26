@@ -1,4 +1,4 @@
-import { askedWord, lookUp, wordToRecall } from "@rpg/engine";
+import { lookUp } from "@rpg/engine";
 import type { World } from "@rpg/engine";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -6,9 +6,10 @@ import {
 } from "react-native";
 import type { ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SceneTitle, Stage } from "./art/Stage";
+import { SceneTitle, Stage, useStill } from "./art/Stage";
+import { Icon } from "./icons";
 import { Answer, Paper, Places } from "./Interaction";
-import { Notebook, Past, PastTurn, Recall, startsScene, TheEnd, WordBox } from "./Panels";
+import { EndTitle, Notebook, Past, PastTurn, Recall, startsScene, TheEnd, WordBox } from "./Panels";
 import type { OpenWord } from "./Panels";
 import type { Settings } from "./settings";
 import { BeatText, Changes, PlayerLine } from "./StoryText";
@@ -16,8 +17,9 @@ import type { OnWord } from "./StoryText";
 import { color, TOUCH } from "./theme";
 import { readNote, writeNote } from "./platform/storage";
 import { Button, Header } from "./ui";
-import { usePlace } from "./usePlace";
 import { useGame } from "./useGame";
+import { usePlace } from "./usePlace";
+import { useSeen } from "./useSeen";
 import { useWordbook } from "./useWordbook";
 
 const SLOTS = { morning: "sabah", noon: "öğle", evening: "akşam" };
@@ -26,6 +28,8 @@ const SETTLE_MS = 350;
 const LONG_WAIT_MS = 15_000;
 /** Set once the player has found out that words can be tapped. */
 const KNOWS_WORDS = "words.v1";
+/** A scene as tense as this one is not followed by a question about a word. */
+const TENSE = 4;
 /** Turns that can be reached by scrolling up. "Geçmiş" shows more. */
 const NEAR_PAST = 12;
 
@@ -38,8 +42,9 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const still = useStill();
   const { game, busy, error, run, open, skipModel } = useGame(world, settings, startOver);
-  const { book, looked, lookUp: noteWord, recall } = useWordbook();
+  const { book, log, looked, lookUp: noteWord, recall, forget, toRecall } = useWordbook(game?.campaignId ?? "", game?.state.history.length ?? 0);
   /** The answer on its way. */
   const [sent, setSent] = useState<string | null>(null);
   /** The last answer could not be read by the model. */
@@ -47,40 +52,52 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
   const [chosen, setChosen] = useState<string | null>(null);
   const [word, setWord] = useState<OpenWord | null>(null);
   const [panel, setPanel] = useState<"past" | "notebook" | null>(null);
-  /** The scene after which a word was already brought back. */
-  const [recalledAfter, setRecalledAfter] = useState<string | null>(null);
-  /** The word that got no answer the last time. Another one gets its turn. */
-  const [passedOver, setPassedOver] = useState<string | null>(null);
   const [knowsWords, setKnowsWords] = useState(() => readNote(KNOWS_WORDS) !== null);
   const keyboard = useKeyboard();
   const longWait = useLongWait(busy);
   const scroll = useRef<ScrollViewInstance>(null);
   const lastReveal = useRef(0);
 
-  const turn = game?.turns.at(-1);
+  // A result is saved before its text is there. Until then the screen stays at what was already told.
+  const turn = game?.turns.findLast((t) => t.beats !== null);
+  const untold = game?.turns.at(-1)?.beats === null ? game.turns.at(-1) : undefined;
   const beats = turn?.beats ?? [];
-  const [{ shown, draft }, setPlace] = usePlace(turn?.id ?? null);
-  // The last line of the story gets its own moment before the summary.
-  const allShown = shown >= beats.length + (game?.chapterOver ? 1 : 0);
+  const over = Boolean(game?.chapterOver && !busy);
+  const seen = useSeen(world.id, turn);
+  const [{ shown, draft }, setPlace] = usePlace(turn?.id ?? null, seen.before ? beats.length : 1);
+  // After the last line comes the last picture alone, and then the summary.
+  const curtain = over && shown === beats.length + 1;
+  const allShown = shown >= beats.length + (over ? 2 : 0);
+  useEffect(() => { if (allShown) seen.note(); }, [allShown, seen]);
   const newest = Math.min(shown, beats.length) - 1;
   const card = game?.card ?? null;
   const told = world.cards.find((c) => c.id === turn?.cardId);
   const isPaper = told?.interaction === "document";
-  const reading = card?.interaction === "document" && allShown;
-  // Stays in the picture until someone else speaks or the scene changes.
+  const reading = card?.interaction === "document" && allShown && !busy;
+
+  // The picture and the purse follow the text and never run ahead of it.
+  const before = untold?.from ?? turn?.from;
+  const arrives = over ? 1 : beats.length - 1;
+  const moved = turn?.from && turn.from.locationId !== game?.state.locationId;
+  const locationId = before && (untold || shown <= arrives) ? before.locationId : game?.state.locationId;
+  const money = before && (untold || shown < beats.length) ? before.money : game?.state.money;
+  // Stays in the picture until someone else speaks, the scene changes or the player goes somewhere else.
   const speaker = reading ? undefined : [
     // Over a paper he is only there while he speaks.
-    ...(game?.turns.slice(0, -1).filter((t) => t.cardId === turn?.cardId && !isPaper).flatMap((t) => t.beats ?? []) ?? []),
+    ...(game?.turns.filter((t) => t !== turn && t.cardId === turn?.cardId && !isPaper).flatMap((t) => t.beats ?? []) ?? []),
     ...beats.slice(0, shown),
-  ].findLast((b) => b.kind === "line");
-  const past = game?.turns.slice(-NEAR_PAST - 1, -1) ?? [];
+  ].slice(moved && shown > arrives ? -(Math.min(shown, beats.length) - arrives) : 0).findLast((b) => b.kind === "line");
+  const toldTurns = game?.turns.filter((t) => t.beats !== null) ?? [];
+  const past = toldTurns.slice(-NEAR_PAST - 1, -1);
   // A sentence that stopped in the middle comes back as the first hint.
   const { unfinished } = (told && "misheard" in told && told.misheard) || world.misheard;
-  const hints = [
+  const hints = [...new Set([
     ...(turn?.playerText && turn.outcome === unfinished.outcome ? [`${turn.playerText.replace(/\s*(\.\.\.|…)\s*$/, "")}...`] : []),
     ...(turn?.hintStarters ?? []),
-  ];
-  const wordToAsk = game?.canContinue && allShown && recalledAfter !== turn?.cardId ? wordToRecall(book, passedOver) : null;
+  ])];
+  const wordToAsk = game?.canContinue && allShown && told && told.tension < TENSE ? toRecall() : null;
+  /** On a short screen, or beside large letters, the person stands higher and the hints stand in one row. */
+  const low = height < 700 || settings.textSize > 18;
 
   const next = () => {
     if (!turn || allShown || busy) return;
@@ -97,20 +114,24 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
     void run(work);
   });
   const showWord = useCallback<OnWord>((piece, sentence) => {
-    setWord({ word: piece.text, meaning: piece.meaning, looked: (book.find((w) => w.key === piece.key)?.looked ?? 0) + 1 });
-    noteWord(piece, sentence);
+    setWord({ word: piece.text, meaning: piece.meaning, looked: noteWord(piece, sentence) });
     setKnowsWords(true);
     writeNote(KNOWS_WORDS, "1");
-  }, [book, noteWord]);
+  }, [noteWord]);
+  /** Where the story said it last, for the notebook. */
+  const sentenceWith = (key: string) => {
+    const word = new RegExp(`\\b${key.replace(/[^a-z' ]/gi, "")}\\b`, "i");
+    return toldTurns.flatMap((t) => t.beats ?? []).findLast((b) => word.test(b.text))?.text;
+  };
   const say = async (text: string, mode: "normal" | "offline" = "normal") => {
     if (!game || busy || !text) return;
     setWord(null);
     // A question about a word is answered on the spot and is no turn.
-    const asked = askedWord(text);
+    const asked = game.wordAsked(text);
     const known = asked && [asked, `${asked}s`, asked.replace(/s$/, "")].map((w) => lookUp(world, w)).find((w) => w !== null);
     if (known) {
       setPlace({ draft: "" });
-      showWord({ text: known.key, ...known }, text);
+      showWord({ text: known.key, ...known }, sentenceWith(known.key) ?? "");
       return;
     }
     setPlace({ draft: "" });
@@ -129,11 +150,15 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
     (Object.entries(part).every(([k, v]) => Math.abs(before[k as keyof typeof parts] - v) < 1) ? before : { ...before, ...part }));
   const lastBeat = useRef(0);
   /** Something long is shown. The player scrolls it, so only new text may move it. */
-  const atPaper = reading || Boolean(game?.chapterOver && allShown);
-  const space = Math.round(height * (atPaper ? 0.56 : keyboard ? 0.2 : allShown ? 0.25 : 0.33));
-  const showNewText = (animated: boolean) => (atPaper
-    ? scroll.current?.scrollTo({ y: parts.past + lastBeat.current, animated })
-    : scroll.current?.scrollToEnd({ animated }));
+  const atPaper = reading || (over && allShown);
+  /** What was wrong stays in view beside the first line of the answer. */
+  const corrected = shown === 1 && Boolean(turn?.language?.corrected || turn?.language?.issues.length || turn?.saying);
+  const space = Math.round(height * (atPaper ? 0.56 : keyboard ? 0.2 : corrected ? 0.4 : allShown ? 0.25 : 0.33));
+  const showNewText = (moves: boolean) => {
+    const animated = moves && still === false;
+    if (atPaper) scroll.current?.scrollTo({ y: parts.past + lastBeat.current, animated });
+    else scroll.current?.scrollToEnd({ animated });
+  };
   // The keyboard, the word box and the new height arrive a moment later.
   useEffect(() => {
     const timer = setTimeout(() => showNewText(true), 80);
@@ -154,29 +179,30 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.screen}>
-      {game && <Stage locationId={game.state.locationId} characterId={speaker?.characterId ?? null} mood={speaker?.expression ?? "neutral"} />}
+      {game && <Stage locationId={locationId!} characterId={speaker?.characterId ?? null} mood={speaker?.expression ?? "neutral"} low={low} />}
       <View style={[styles.bar, { paddingTop: insets.top }]}>
         <Header
           title={told?.title ?? world.title} onBack={onBack}
           subtitle={game && (
-            <>{game.state.day}. gün, {SLOTS[game.state.slot]}{"   "}<Text style={styles.purse}>{game.state.money} gümüş</Text></>
+            <>{game.state.day}. gün, {SLOTS[game.state.slot]}{"   "}<Text style={styles.purse}>{money} gümüş</Text></>
           )}
           detail={game && (
             <>
-              <HeaderLink label="Defter" onPress={() => { setWord(null); setPanel("notebook"); }} />
-              <HeaderLink label="Geçmiş" onPress={() => { setWord(null); setPanel("past"); }} />
+              <HeaderLink icon="book" label="Defter" onPress={() => { setWord(null); setPanel("notebook"); }} />
+              <HeaderLink icon="past" label="Geçmiş" onPress={() => { setWord(null); setPanel("past"); }} />
             </>
           )}
         />
       </View>
+      {curtain ? <EndTitle world={world} game={game!} onNext={next} /> : <>
       <Pressable style={styles.stage} onPress={next} accessible={false}>
         {turn && !turn.playerText && !turn.tappedLineId && shown <= 1 && <SceneTitle key={turn.id} title={told?.title ?? ""} />}
       </Pressable>
 
       <View style={[styles.panel, { paddingBottom: 12 + (keyboard ? 0 : insets.bottom) }]}>
-        <View>
+        <View style={styles.shrink}>
           <ScrollView
-            ref={scroll} style={{ height: Math.min(Math.max(parts.now, 96), space) }} keyboardShouldPersistTaps="handled" persistentScrollbar
+            ref={scroll} style={[styles.shrink, { height: Math.min(Math.max(parts.now, 96), space) }]} keyboardShouldPersistTaps="handled" persistentScrollbar
             onContentSizeChange={(_, content) => measure({ content })}
             onLayout={(e) => { measure({ height: e.nativeEvent.layout.height }); showNewText(false); }}
             onScroll={(e) => measure({ top: e.nativeEvent.contentOffset.y })} scrollEventThrottle={100}
@@ -185,25 +211,25 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
               {past.map((t, i) => <PastTurn key={t.id} {...text} turn={t} startsScene={startsScene(past, i)} />)}
             </View>
             <View style={styles.beats} onLayout={(e) => measured({ now: e.nativeEvent.layout.height })}>
-              {turn?.playerText && <PlayerLine world={world} turn={turn} size={settings.textSize} />}
+              {turn?.playerText && <PlayerLine {...text} turn={turn} />}
               {beats.slice(0, shown).map((beat, i) => (
-                <View key={`${turn!.id}-${i}`} onLayout={i === newest ? (e) => { lastBeat.current = e.nativeEvent.layout.y; } : undefined}>
+                <View key={`${turn!.id}-${i}`} accessibilityLiveRegion={i === newest ? "polite" : "none"} onLayout={i === newest ? (e) => { lastBeat.current = e.nativeEvent.layout.y; } : undefined}>
                   <BeatText {...text} beat={beat} past={i < newest} />
                 </View>
               ))}
-              {allShown && turn && <Changes turn={turn} size={settings.textSize} />}
+              {allShown && !busy && turn && <Changes turn={turn} size={settings.textSize} />}
               {reading && card.interaction === "document" && (
                 <Paper {...text} card={card} tried={tried} chosen={chosen} onChoose={setChosen} />
               )}
-              {game?.chapterOver && allShown && (
-                <View onLayout={(e) => { lastBeat.current = e.nativeEvent.layout.y; showNewText(true); }}><TheEnd world={world} game={game} /></View>
+              {game && over && allShown && (
+                <View onLayout={(e) => { lastBeat.current = e.nativeEvent.layout.y; showNewText(true); }}><TheEnd world={world} game={game} looked={Object.keys(log.lookedAt).length} /></View>
               )}
               {sent && <Text style={[styles.sent, { fontSize: settings.textSize - 1 }]}>{sent}</Text>}
             </View>
           </ScrollView>
           {moreBelow && (
-            <Pressable style={styles.more} accessibilityRole="button" onPress={() => scroll.current?.scrollToEnd({ animated: true })}>
-              <Text style={styles.moreText}>Devamı aşağıda ▾</Text>
+            <Pressable style={styles.more} accessibilityRole="button" accessibilityLabel="Devamı aşağıda" onPress={() => scroll.current?.scrollToEnd({ animated: still === false })}>
+              <Text style={styles.moreText}>▾</Text>
             </Pressable>
           )}
         </View>
@@ -227,10 +253,10 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
           </Pressable>
         ) : game.canContinue ? (
           <>
-            {wordToAsk && <Recall key={wordToAsk.key} word={wordToAsk} onDone={(yes) => { setRecalledAfter(turn.cardId); recall(wordToAsk.key, yes); }} />}
-            <Button label="Sonraki sahne" onPress={act(() => { setPassedOver(wordToAsk?.key ?? null); return game.continueStory(); })} />
+            {wordToAsk && <Recall key={wordToAsk.key} word={wordToAsk} onDone={(yes) => recall(wordToAsk.key, yes)} />}
+            <Button label="Sonraki sahne" onPress={act(() => { if (wordToAsk) recall(wordToAsk.key, null); return game.continueStory(); })} />
           </>
-        ) : game.chapterOver ? (
+        ) : over ? (
           <View style={styles.gap}>
             <Button label="Başka türlü oyna" onPress={settled(onStartOver)} />
             <Button label="Hikâyelere dön" kind="quiet" onPress={settled(onBack)} />
@@ -250,7 +276,7 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
           </View>
         ) : (
           <Answer
-            key={turn.id} game={game} hints={hints} draft={draft} size={settings.textSize} compact={keyboard}
+            key={turn.id} game={game} hints={hints} draft={draft} compact={keyboard || low} first={!turn.playerText}
             onDraft={(value) => setPlace({ draft: value })} onSay={(value) => settled(() => void say(value))()}
           />
         )}
@@ -261,18 +287,19 @@ export function StoryScreen({ world, settings, startOver, onBack, onStartOver }:
           <Text style={styles.note}>Bu cevap hazır metinle geldi.</Text>
         )}
       </View>
+      </>}
       {game && panel === "past" && (
         <Past {...text} game={game} word={word} onCloseWord={() => setWord(null)} onClose={() => { setWord(null); setPanel(null); }} />
       )}
-      {panel === "notebook" && <Notebook book={book} onClose={() => setPanel(null)} />}
+      {panel === "notebook" && <Notebook book={book} turns={toldTurns} world={world} onForget={forget} onClose={() => setPanel(null)} />}
     </KeyboardAvoidingView>
   );
 }
 
-function HeaderLink({ label, onPress }: { label: string; onPress: () => void }) {
+function HeaderLink({ icon, label, onPress }: { icon: "book" | "past"; label: string; onPress: () => void }) {
   return (
-    <Pressable style={styles.link} accessibilityRole="button" onPress={onPress}>
-      <Text style={styles.linkLabel}>{label}</Text>
+    <Pressable style={styles.link} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+      <Icon name={icon} />
     </Pressable>
   );
 }
@@ -304,20 +331,20 @@ const styles = StyleSheet.create({
   bar: { backgroundColor: "rgba(12,14,20,0.55)" },
   stage: { flex: 1, minHeight: 72 },
   purse: { color: color.gold, fontWeight: "700" },
-  link: { minHeight: TOUCH, justifyContent: "center", paddingHorizontal: 8 },
-  linkLabel: { color: color.text, fontSize: 14, fontWeight: "600" },
+  link: { width: 44, height: TOUCH, alignItems: "center", justifyContent: "center" },
   panel: {
     backgroundColor: "rgba(17,20,28,0.9)", borderTopWidth: 1, borderTopColor: "rgba(232,182,90,0.35)",
     paddingHorizontal: 20, paddingTop: 14, gap: 12, flexShrink: 1,
   },
-  past: { gap: 18, opacity: 0.6 },
+  shrink: { flexShrink: 1 },
+  past: { gap: 18, opacity: 0.8 },
   beats: { gap: 12, paddingTop: 14 },
   sent: { alignSelf: "flex-end", maxWidth: "88%", color: color.text, backgroundColor: color.raised, borderRadius: 14, padding: 12, opacity: 0.75 },
   more: {
-    position: "absolute", right: 0, bottom: 4, borderRadius: 14, backgroundColor: color.raised, paddingHorizontal: 12, paddingVertical: 6,
-    borderWidth: 1, borderColor: color.line,
+    position: "absolute", right: -8, bottom: 0, width: 40, height: 40, borderRadius: 20, backgroundColor: color.raised,
+    alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: color.line,
   },
-  moreText: { color: color.gold, fontSize: 13 },
+  moreText: { color: color.gold, fontSize: 18 },
   wait: { minHeight: TOUCH, flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "center" },
   continue: { minHeight: TOUCH + 8, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: color.line },
   pressed: { backgroundColor: color.raised },

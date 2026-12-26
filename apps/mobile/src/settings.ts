@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readSecret, writeSecret } from "./platform/storage";
 
 export const TEXT_SIZES = [16, 18, 21, 24] as const;
+export const TEXT_SIZE_NAMES: Record<(typeof TEXT_SIZES)[number], string> = { 16: "Küçük", 18: "Normal", 21: "Büyük", 24: "Çok büyük" };
 
 const Settings = z.object({
   /** null until the phone is paired. The game then uses the hand-written text. */
